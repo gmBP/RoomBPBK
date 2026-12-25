@@ -23,7 +23,7 @@ function qr(no) {
   q.make();
   return q.createSvgTag({ cellSize: 3, margin: 0, scalable: true });
 }
-const sign = (name, title, at, after = '') => `<div class="sg"><div class="ln"><span class="w">ลงชื่อ</span><span class="s"></span>${after ? `<span class="w">${after}</span>` : ''}</div>
+const sign = (name, title, at, after = '') => `<div class="sg${after ? ' by' : ''}"><div class="ln"><span class="w">ลงชื่อ</span><span class="s"></span>${after ? `<span class="w">${after}</span>` : ''}</div>
   <div>(${name ? esc(name) : '.'.repeat(44)})</div><div>${esc(title)}</div>${at ? `<div class="sm">${dateOf(at.slice(0, 10))}</div>` : ''}</div>`;
 const opinion = (title, choices, who) => `<div class="op"><b>${esc(title)}</b><div class="pick2">${choices}</div>${who}</div>`;
 

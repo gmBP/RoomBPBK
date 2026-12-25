@@ -10,6 +10,8 @@ main.a4 { width: 794px; max-width: none; min-height: 1122px; margin: 20px auto; 
 .a4 hr { border: 0; border-top: 1px solid #000; margin: 5px 0; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; margin: 5px 0; border: solid #000; border-width: 1px 0 0 1px; } .grid2 > div { min-width: 0; padding: 2px 10px 5px; border: solid #000; border-width: 0 1px 1px 0; } .grid2 .u { line-height: 1.45; }
 .sg { width: 320px; margin: 2px 0 0 auto; text-align: center; line-height: 1.45; } .sg .s { flex: 1; height: 27px; border-bottom: 1px dotted #000; } .sm { font-size: 13px; }
+/* ผู้ขอใช้: ชื่ออยู่กึ่งกลางใต้เส้นประ ไม่ใช่กึ่งกลางทั้งบรรทัด */
+.sg.by { width: 400px; display: grid; grid-template-columns: auto 1fr auto; column-gap: 7px; } .sg.by .ln { display: contents; } .sg.by .ln > * { align-self: end; } .sg.by > div:nth-child(2) { grid-column: 2; justify-self: center; white-space: nowrap; } .sg.by > div:empty { display: none; }
 .op { display: flex; flex-direction: column; break-inside: avoid; } .op .sg { width: 100%; margin-top: auto; } .pick2 { overflow-wrap: anywhere; } .tk { display: inline-block; margin-right: 14px; }
 .ops { margin: 5px 0; border: solid #000; border-width: 1px 0 0 1px; } .three, .rest { display: grid; } .three { grid-template-columns: 5fr 6fr 5fr; } .rest { grid-template-columns: 1fr 1fr; } .ops .op { min-width: 0; padding: 2px 8px 5px; border: solid #000; border-width: 0 1px 1px 0; } .rest .op:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .ops .op { display: grid; grid-row: span 3; grid-template-rows: subgrid; } .ops .op .sg { margin-top: 0; text-wrap: balance; }
