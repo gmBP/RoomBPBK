@@ -66,7 +66,7 @@ async function drawHome() {
   const usingToday = approved.filter((r) => r.date === today()).length;
   show('#kpis', kpi(states.filter((s) => s.kind === 'free').length, 'ห้องว่างตอนนี้', 'จาก ' + b.rooms.length + ' ห้อง', 'door')
     + kpi(busy.length, 'กำลังใช้งาน', busy.length ? 'ว่างอีกครั้ง ' + hm(busy.map((s) => s.until).sort()[0]) + ' น.' : 'ไม่มีห้องที่ใช้อยู่', 'users')
-    + kpi(waiting.length, 'คำขอรออนุมัติ', 'ของฉัน', 'clock') + kpi(approved.length, 'อนุมัติแล้ว', usingToday ? 'ใช้วันนี้ ' + usingToday + ' รายการ' : 'ของฉัน ที่ยังไม่ถึงวันใช้', 'ok'));
+    + kpi(waiting.length, 'คำขอรออนุมัติ', 'ของฉัน', 'clock') + kpi(approved.length, 'อนุมัติแล้ว', usingToday ? 'ใช้วันนี้ ' + usingToday + ' รายการ' : 'ยังไม่ถึงวันใช้', 'ok'));
   show('#news', b.announcement ? note('warn', '<b>ประกาศ:</b> ' + esc(b.announcement)) : '');
   show('#today', `<div class="split"><div><h2>สถานะห้องวันนี้</h2><p class="mut">${dayLong(today())}</p></div><span class="nowmark">ตอนนี้ ${hm(clock())} น.</span></div>${lanesHtml(b, today(), { now: true })}<div class="split">${LEGEND}<button type="button" class="btn ghost" data-go="calendar">${icon('cal')}ดูทั้งสัปดาห์</button></div>`);
   show('#pending', `<div class="split"><h2>รายการรอดำเนินการ</h2>${waiting.length ? pill('wait', waiting.length + ' รายการ') : ''}</div>${me.error ? note('no', esc(me.error)) : !me.email ? '<p class="mut">ใส่อีเมลโรงเรียนเพื่อดูสถานะคำขอของคุณ</p>' : waiting.slice(0, 3).map((r) => requestCard(r)).join('') || empty('ไม่มีคำขอที่รออยู่')}

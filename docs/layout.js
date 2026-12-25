@@ -204,24 +204,24 @@ function planBody(R, items, per, opts = {}) {
   for (let x = 1; x < R.c; x++) grid += `M${x} 0V${R.r}`;
   for (let y = 1; y < R.r; y++) grid += `M0 ${y}H${R.c}`;
   const mid = R.c / 2;
-  return `<path d="${grid}" stroke="#DCEAEB" stroke-width=".04" fill="none"/><path d="M${mid} ${R.sh}V${R.r}" stroke="#7FB5B4" stroke-width=".1" stroke-dasharray=".5 .4"/>
-    ${R.sh ? `<rect x="${st.x}" y="0" width="${st.w}" height="${st.h}" fill="#0C3D52"/><text x="${mid}" y="${st.h / 2 + 0.3}" font-size="${Math.min(0.85, st.h * 0.8)}" font-weight="600" fill="#fff" text-anchor="middle">เวทีหน้าห้อง</text>` : ''}
+  return `<path d="${grid}" stroke="#D9E1EE" stroke-width=".04" fill="none"/><path d="M${mid} ${R.sh}V${R.r}" stroke="#7392C1" stroke-width=".1" stroke-dasharray=".5 .4"/>
+    ${R.sh ? `<rect x="${st.x}" y="0" width="${st.w}" height="${st.h}" fill="#0A2F6E"/><text x="${mid}" y="${st.h / 2 + 0.3}" font-size="${Math.min(0.85, st.h * 0.8)}" font-weight="600" fill="#fff" text-anchor="middle">เวทีหน้าห้อง</text>` : ''}
     ${items.map((i) => {
       const [w, h] = Plan.size(R, i);
       const cells = Plan.cells(R, i, per);
       const t = cells.filter((q) => q.k === 't');
       const bad = opts.bad && opts.bad[i.id];
       const on = opts.sel === i.id;
-      let art = cells.filter((q) => q.k === 'c').map((q) => `<rect x="${q.x - i.x + 0.12}" y="${q.y - i.y + 0.12}" width=".76" height=".76" rx=".2" fill="#1F8F88"/>`).join('');
+      let art = cells.filter((q) => q.k === 'c').map((q) => `<rect x="${q.x - i.x + 0.12}" y="${q.y - i.y + 0.12}" width=".76" height=".76" rx=".2" fill="#2F7DE0"/>`).join('');
       if (t.length) {
         const x = Math.min(...t.map((q) => q.x)) - i.x; const y = Math.min(...t.map((q) => q.y)) - i.y;
         const tw = Math.max(...t.map((q) => q.x)) - i.x - x + 1; const th = Math.max(...t.map((q) => q.y)) - i.y - y + 1;
-        art += i.t === 'rd' ? `<circle cx="${x + 1.5}" cy="${y + 1.5}" r="1.4" fill="#fff" stroke="#0C3D52" stroke-width=".12"/>`
-          : `<rect x="${x + 0.06}" y="${y + 0.08}" width="${tw - 0.12}" height="${th - 0.16}" rx=".14" fill="${i.t === 'tb' ? '#fff' : '#CDE0E2'}" stroke="#0C3D52" stroke-width=".12"/>`;
+        art += i.t === 'rd' ? `<circle cx="${x + 1.5}" cy="${y + 1.5}" r="1.4" fill="#fff" stroke="#0A2F6E" stroke-width=".12"/>`
+          : `<rect x="${x + 0.06}" y="${y + 0.08}" width="${tw - 0.12}" height="${th - 0.16}" rx=".14" fill="${i.t === 'tb' ? '#fff' : '#C8D4E7'}" stroke="#0A2F6E" stroke-width=".12"/>`;
       }
       const name = `${PIECE[i.t]} แถว ${i.y + 1} ช่อง ${i.x + 1}${bad ? ' มีปัญหา' : ''}`;
       return `<g class="it${on ? ' sel' : ''}" transform="translate(${i.x} ${i.y})" ${opts.edit ? `data-id="${i.id}" tabindex="0" role="button" aria-pressed="${on}" aria-label="${name}"` : ''}>
-        <rect class="hit" x="-.05" y="-.05" width="${w + 0.1}" height="${h + 0.1}" rx=".25" fill="${bad ? '#C4291C' : '#0B7A78'}" fill-opacity="${bad ? 0.16 : on ? 0.14 : 0}" stroke="${on ? '#0B7A78' : bad ? '#C4291C' : 'none'}" stroke-width="${on ? 0.18 : 0.12}" ${bad && !on ? 'stroke-dasharray=".3 .2"' : ''}/>${art}</g>`;
+        <rect class="hit" x="-.05" y="-.05" width="${w + 0.1}" height="${h + 0.1}" rx=".25" fill="${bad ? '#C4291C' : '#1259C3'}" fill-opacity="${bad ? 0.16 : on ? 0.14 : 0}" stroke="${on ? '#1259C3' : bad ? '#C4291C' : 'none'}" stroke-width="${on ? 0.18 : 0.12}" ${bad && !on ? 'stroke-dasharray=".3 .2"' : ''}/>${art}</g>`;
     }).join('')}`;
 }
 /** ภาพผังที่บันทึกแล้ว ดูอย่างเดียว */

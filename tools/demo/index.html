@@ -10,20 +10,20 @@
 :root { color-scheme: light; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); background: #CFE3E5; color: #14292F; font: 400 15px/1.5 'Noto Sans Thai', Tahoma, sans-serif; }
-.top { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; padding: 7px 14px; background: #fff; border-bottom: 1px solid #B9D0D3; }
-.top p { margin: 0; color: #48606A; font-size: 14px; }
+body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); background: #CAD7EA; color: #142339; font: 400 15px/1.5 'Noto Sans Thai', Tahoma, sans-serif; }
+.top { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; padding: 7px 14px; background: #fff; border-bottom: 1px solid #B3C2D9; }
+.top p { margin: 0; color: #475A78; font-size: 14px; }
 label { display: flex; align-items: center; gap: 8px; font-weight: 600; }
-select, button { min-height: 44px; border: 1px solid #8FA9AD; border-radius: 10px; background: #fff; color: #0C3D52; font: 600 15px/1.4 'Noto Sans Thai', Tahoma, sans-serif; padding: 6px 12px; cursor: pointer; }
-button:hover { background: #EFFBFD; } button.on { background: #0C3D52; color: #fff; }
+select, button { min-height: 44px; border: 1px solid #8A9FC0; border-radius: 10px; background: #fff; color: #0A2F6E; font: 600 15px/1.4 'Noto Sans Thai', Tahoma, sans-serif; padding: 6px 12px; cursor: pointer; }
+button:hover { background: #EDF4FF; } button.on { background: #0A2F6E; color: #fff; }
 :focus-visible { outline: 3px solid #E09A12; outline-offset: 2px; }
 .end { margin-left: auto; display: flex; gap: 8px; }
-#stage { position: relative; min-height: 0; } #stage iframe { display: block; border: 0; width: 100%; height: 100%; margin: auto; background: #F4F9FA; } #stage.phone > iframe { width: 390px; }
-#say { position: absolute; z-index: 3; left: 50%; bottom: 100px; transform: translateX(-50%); width: min(460px, calc(100% - 32px)); padding: 12px 16px; border-radius: 12px; background: #0C3D52; color: #fff; text-align: center; }
-aside { position: absolute; z-index: 2; inset: 0 0 0 auto; width: min(460px, 100%); overflow: auto; padding: 16px; background: #fff; border-left: 1px solid #B9D0D3; box-shadow: -10px 0 30px rgba(12, 61, 82, .2); }
-aside header { display: flex; justify-content: space-between; align-items: center; } h2 { margin: 0; font-size: 19px; color: #0C3D52; }
-details { border-bottom: 1px solid #D8E6E7; padding: 10px 0; } summary { cursor: pointer; font-weight: 600; } summary span { display: block; font-weight: 400; font-size: 14px; color: #48606A; } pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 8px 0 0; }
-#paper { position: absolute; z-index: 2; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); background: #DFE9EB; } #paper button { margin: 8px 14px; justify-self: start; }
+#stage { position: relative; min-height: 0; } #stage iframe { display: block; border: 0; width: 100%; height: 100%; margin: auto; background: #F4F8FE; } #stage.phone > iframe { width: 390px; }
+#say { position: absolute; z-index: 3; left: 50%; bottom: 100px; transform: translateX(-50%); width: min(460px, calc(100% - 32px)); padding: 12px 16px; border-radius: 12px; background: #0A2F6E; color: #fff; text-align: center; }
+aside { position: absolute; z-index: 2; inset: 0 0 0 auto; width: min(460px, 100%); overflow: auto; padding: 16px; background: #fff; border-left: 1px solid #B3C2D9; box-shadow: -10px 0 30px rgba(10, 47, 110, .2); }
+aside header { display: flex; justify-content: space-between; align-items: center; } h2 { margin: 0; font-size: 19px; color: #0A2F6E; }
+details { border-bottom: 1px solid #D7E3F4; padding: 10px 0; } summary { cursor: pointer; font-weight: 600; } summary span { display: block; font-weight: 400; font-size: 14px; color: #475A78; } pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 8px 0 0; }
+#paper { position: absolute; z-index: 2; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); background: #DCE3EE; } #paper button { margin: 8px 14px; justify-self: start; }
 @media (max-width: 800px) { .top { padding: 6px 10px; } .top p, #size { display: none; } label span { display: none; } .end { margin-left: auto; } }
 </style>
 </head>
