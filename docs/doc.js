@@ -79,10 +79,11 @@ call('getDocument', link.get('no'), link.get('k')).then((r) => {
   $('#msg').innerHTML = '';
   $('#a4').hidden = false;
   const a4 = show('#a4', paper(r));
-  const plan = r.layout ? `<div class="page2"><h1>ผัง${esc(r.roomName)}</h1><p>${esc(r.no)} · ${dateOf(r.date)} ${span(r)} น. · ${r.layout.seats} ที่นั่ง · ${planNeeds(r.layout)}</p>${planSvg(r.layout)}</div>` : '';
+  const plan = r.layout ? `<div class="page2"><h1>ผัง${esc(r.roomName)}</h1><p>${esc(r.no)} · ${dateOf(r.date)} ${span(r)} น. · ${r.layout.seats} ที่นั่ง · ${planNeeds(r.layout)}</p>${planSvg(r.layout, true)}</div>` : '';
   // ข้อความยาวให้ลดขนาดตัวอักษรจนพอดีหนึ่งหน้า A4 ต้องรอฟอนต์มาก่อนจึงวัดได้
   document.fonts.ready.then(() => {
     for (let size = 14.5; size >= 12 && a4.offsetHeight > A4_HEIGHT; size -= 0.5) a4.style.fontSize = size + 'px';
     a4.insertAdjacentHTML('beforeend', plan);
+    $$('[data-css]', a4).forEach((x) => { x.style.cssText = x.dataset.css; });
   });
 }, (e) => show('#msg', note('no', esc(e.message))));

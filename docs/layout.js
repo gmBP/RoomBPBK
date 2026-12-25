@@ -16,6 +16,7 @@ function planRoom(room, items, free) {
   return {
     id: room.id, name: room.name, cap: room.seats, c: Math.round(room.width / CELL), r: Math.round(room.length / CELL),
     sw: room.stageDepth ? Math.round(room.stageWidth / CELL) : 0, sh: room.stageWidth ? Math.round(room.stageDepth / CELL) : 0,
+    stage: room.stageWidth && room.stageDepth ? [room.stageWidth, room.stageDepth] : null,
     len: Math.ceil(table.tableCm / 60), cm: table.tableCm, per: table.perSide, stock: { table: n(role('table')), round: n(role('round')), chair: n(role('chair')) },
   };
 }
@@ -199,14 +200,26 @@ const Plan = {
 const PIECE = { tb: 'โต๊ะ', rd: 'โต๊ะกลม', ch: 'ชุดเก้าอี้', st: 'เวทีเสริม', pd: 'โพเดียม' };
 const planNeeds = (l) => [l.tables && 'โต๊ะ ' + l.tables + ' ตัว', l.rounds && 'โต๊ะกลม ' + l.rounds + ' ตัว', 'เก้าอี้ ' + l.seats + ' ตัว'].filter(Boolean).join(' · ');
 
+/**
+ * มุมมองของผัง: เวทีลึกแค่ไหนก็วาดแค่ 1 ช่อง ส่วนการคำนวณยังใช้ขนาดจริง และห้องที่ยาวกว่ากว้างบนจอใหญ่
+ * หมุนให้เวทีอยู่ซ้าย จะได้เห็นทั้งห้องในจอเดียว upright = ไม่หมุน (เอกสาร A4)
+ */
+function planView(R, items, upright) {
+  const top = Math.max(0, Math.min(R.sh - 1, ...items.map((i) => i.y)));
+  const rows = R.r - top;
+  const turned = !upright && innerWidth > 860 && rows > R.c * 1.25;
+  return { top, turned, across: turned ? rows : R.c, ratio: turned ? rows / R.c : R.c / rows, box: turned ? `0 0 ${rows} ${R.c}` : `0 ${top} ${R.c} ${rows}`,
+    wrap: (body) => (turned ? `<g transform="matrix(0 -1 1 0 ${-top} ${R.c})">${body}</g>` : body) };
+}
 function planBody(R, items, per, opts = {}) {
+  const top = opts.top || 0;
   const st = Plan.stage(R);
   let grid = '';
   for (let x = 1; x < R.c; x++) grid += `M${x} 0V${R.r}`;
   for (let y = 1; y < R.r; y++) grid += `M0 ${y}H${R.c}`;
   const mid = R.c / 2;
   return `<path d="${grid}" stroke="#D9E1EE" stroke-width=".04" fill="none"/><path d="M${mid} ${R.sh}V${R.r}" stroke="#7392C1" stroke-width=".1" stroke-dasharray=".5 .4"/>
-    ${R.sh ? `<rect x="${st.x}" y="0" width="${st.w}" height="${st.h}" fill="#0A2F6E"/><text x="${mid}" y="${st.h / 2 + 0.3}" font-size="${Math.min(0.85, st.h * 0.8)}" font-weight="600" fill="#fff" text-anchor="middle">เวทีหน้าห้อง</text>` : ''}
+    ${R.sh ? `<rect x="${st.x}" y="${top}" width="${st.w}" height="${st.h - top}" fill="#0A2F6E"/><text x="${mid}" y="${(st.h + top) / 2 + 0.25}" font-size="${Math.min(0.75, st.w / 7)}" font-weight="600" fill="#fff" text-anchor="middle">เวทีหน้าห้อง</text>` : ''}
     ${items.map((i) => {
       const [w, h] = Plan.size(R, i);
       const cells = Plan.cells(R, i, per);
@@ -226,8 +239,10 @@ function planBody(R, items, per, opts = {}) {
     }).join('')}`;
 }
 /** ภาพผังที่บันทึกแล้ว ดูอย่างเดียว */
-function planSvg(l) {
-  return `<svg class="plan" viewBox="0 0 ${l.c} ${l.r}" role="img" aria-label="ผังห้อง ${l.seats} ที่นั่ง">${planBody(l, Plan.load(l), l.per)}</svg>`;
+function planSvg(l, upright) {
+  const items = Plan.load(l);
+  const v = planView(l, items, upright);
+  return `<svg class="plan" viewBox="${v.box}" data-css="--ratio: ${v.ratio}" role="img" aria-label="ผังห้อง ${l.seats} ที่นั่ง">${v.wrap(planBody(l, items, l.per, { top: v.top }))}</svg>`;
 }
 
 const PATTERN_ART = {
@@ -265,6 +280,11 @@ function plannerPage(box, opts) {
     rebuild();
   }
 
+  const view = planView(R, s.items);
+  // ทิศบนจอเป็นทิศในห้อง เมื่อผังถูกหมุนให้เวทีอยู่ซ้าย
+  const toRoom = (dx, dy) => (view.turned ? [-dy, dx] : [dx, dy]);
+  const move = (i, [dx, dy]) => Plan.clamp(R, i, i.x + dx, Math.max(view.top, i.y + dy));
+
   /** เปลี่ยนสูตร how: new = เริ่มผังใหม่ทั้งห้อง, zone = คิดจำนวนชุดใหม่เฉพาะโซนนี้, ว่าง = ใช้ตัวเลขที่เลือก */
   function set(change, how) {
     keep();
@@ -276,7 +296,7 @@ function plannerPage(box, opts) {
     draw();
   }
   function edit(fn) { keep(); s.items = s.items.map((i) => (i.id === sel ? fn(i) : i)); draw(true); }
-  const nudge = (dx, dy) => edit((i) => Plan.clamp(R, i, i.x + dx, i.y + dy));
+  const nudge = (dx, dy) => edit((i) => move(i, toRoom(dx, dy)));
   const turn = () => edit((i) => Plan.clamp(R, { ...i, r: (i.r + 1) % 4 }, i.x, i.y));
   const remove = () => { keep(); s.items = s.items.filter((i) => i.id !== sel); sel = null; draw(); };
   function add(piece) { keep(); s.items = s.items.concat(Plan.place(R, s.items, { id: s.id, x: 0, y: 0, r: 0, s: 0, m: 1, z: s.z, ...piece })); sel = s.id++; draw(); }
@@ -287,25 +307,26 @@ function plannerPage(box, opts) {
   function controls() {
     const u = Plan.unit(R, s);
     const formula = s.pat !== 'u' && s.pat !== 'none';
-    return `<h2>1. เลือกรูปแบบห้อง</h2>${field('ผู้เข้าร่วม (คน)', input('n', s.n || '', 'type="number" min="1" max="5000" inputmode="numeric"'), '', true)}
-      <div class="pats">${Object.keys(PATTERNS).map((k) => `<button type="button" data-pat="${k}" class="${s.pat === k ? 'on' : ''} ${k === 'none' ? 'wide' : ''}" aria-pressed="${s.pat === k}">${patternIcon(k)}${PATTERNS[k]}${k === 'none' ? ' ไม่ต้องสร้างผัง' : ''}</button>`).join('')}</div>
-      ${formula ? `<div class="box">${s.z > 1 ? `<b>กำลังปรับโซนที่ ${s.z}</b>` : ''}<div class="fields">
-        ${field(u.tables ? 'โต๊ะชุดละ' : 'เก้าอี้ชุดละ', select('m', numbers(1, u.tables ? 6 : 12, 'ตัว'), s.m), 'f6 m6')}${field('แถวละ', select('k', numbers(1, 8, 'ชุด'), s.k), 'f6 m6')}
-        ${field('จำนวนแถว', select('w', numbers(1, 25, 'แถว'), s.w), 'f6 m6')}${field('ทางเดินระหว่างชุด', select('g', gaps(1, 6), s.g), 'f6 m6')}</div>
-        <div class="eq">${s.m} ${u.tables ? 'โต๊ะ' : 'ตัว'} × ${s.k} ชุด × ${s.w} แถว${u.tables ? ` × ${u.set / s.m} ที่` : ''}<b>= ${s.m && s.w * s.k * u.set} ที่นั่ง</b></div></div>
-        ${field('ที่ว่างหลังแถว', select('p', gaps(1, 4), s.p))}` : ''}
-      ${s.pat !== 'row' && s.pat !== 'none' && R.len > 1 ? field('เก้าอี้ต่อด้านของโต๊ะ', select('per', numbers(1, Math.min(R.len, 5), 'ตัว'), s.per)) : ''}
-      ${s.pat === 'group' ? field('จัดคนโต๊ะละไม่เกิน', select('gp', numbers(2, R.len * 2, 'คน'), Math.min(s.gp, R.len * 2))) : ''}
+    const small = (label, name, list, now) => field(label, select(name, list, now));
+    return `<h2 class="vh">รูปแบบห้อง</h2><label class="people"><span>ผู้เข้าร่วม (คน) <i aria-hidden="true">*</i></span>${input('n', s.n || '', 'type="number" min="1" max="5000" inputmode="numeric"')}</label>
+      <div class="pats five">${Object.keys(PATTERNS).map((k) => `<button type="button" data-pat="${k}" class="${s.pat === k ? 'on' : ''}" aria-pressed="${s.pat === k}">${patternIcon(k)}${PATTERNS[k]}</button>`).join('')}</div>
+      ${s.pat === 'none' ? '<p class="mut">ห้องโล่ง ไม่ต้องสร้างผัง เจ้าหน้าที่จะเก็บโต๊ะและเก้าอี้ออกให้</p>' : ''}
+      ${formula && s.z > 1 ? `<b>กำลังปรับโซนที่ ${s.z}</b>` : ''}
+      <div class="nums">${formula ? small(u.tables ? 'โต๊ะชุดละ' : 'เก้าอี้ชุดละ', 'm', numbers(1, u.tables ? 6 : 12, 'ตัว'), s.m) + small('แถวละ', 'k', numbers(1, 8, 'ชุด'), s.k) + small('จำนวนแถว', 'w', numbers(1, 25, 'แถว'), s.w)
+        + small('ห่างระหว่างชุด', 'g', gaps(1, 6), s.g) + small('ที่ว่างหลังแถว', 'p', gaps(1, 4), s.p) : ''}
+        ${s.pat !== 'row' && s.pat !== 'none' && R.len > 1 ? small('เก้าอี้ต่อด้าน', 'per', numbers(1, Math.min(R.len, 5), 'ตัว'), s.per) : ''}
+        ${s.pat === 'group' ? small('โต๊ะละไม่เกิน', 'gp', numbers(2, R.len * 2, 'คน'), Math.min(s.gp, R.len * 2)) : ''}</div>
+      ${formula ? `<div class="eq">${s.m} ${u.tables ? 'โต๊ะ' : 'ตัว'} × ${s.k} ชุด × ${s.w} แถว${u.tables ? ` × ${u.set / s.m} ที่` : ''} <b>= ${s.m && s.w * s.k * u.set} ที่นั่ง</b></div>` : ''}
       ${s.note ? note('warn', esc(s.note)) : ''}
-      ${s.pat === 'none' ? '' : `<p class="mut">ผังแบบนี้จัดได้สูงสุด ${s.max || R.cap} ที่นั่ง</p>${formula ? `<button type="button" class="btn wide" data-do="zone">${icon('plus')}เพิ่มโซนต่อท้าย</button>` : ''}<button type="button" class="btn ghost wide" data-do="again">${icon('turn')}คำนวณใหม่จากจำนวนคน</button>`}`;
+      ${s.pat === 'none' ? '' : `<p class="mut">ผังแบบนี้จัดได้สูงสุด ${s.max || R.cap} ที่นั่ง</p><div class="pair">${formula ? `<button type="button" class="btn" data-do="zone">${icon('plus')}เพิ่มโซน</button>` : ''}<button type="button" class="btn" data-do="again">${icon('turn')}คำนวณใหม่</button></div>`}`;
   }
   function chosen() {
     const i = s.items.find((x) => x.id === sel);
-    if (!i) return '<h2>ชิ้นที่เลือก</h2><p class="mut">แตะโต๊ะหรือเก้าอี้ในผังเพื่อย้าย หมุน หรือลบ</p>';
+    if (!i) return '<h2>ชิ้นที่เลือก</h2><p class="mut">แตะโต๊ะหรือเก้าอี้ในผังเพื่อย้าย หมุน หรือลบ</p><p class="mut only-d">ลากเพื่อย้าย ใช้ปุ่มลูกศรเลื่อน กด R เพื่อหมุน และกด Delete เพื่อลบ</p>';
     return `<h2>${PIECE[i.t]}</h2>${i.t === 'ch' ? `<div class="split"><button type="button" class="btn" data-do="less">ลด</button><b>${i.m} ตัว</b><button type="button" class="btn" data-do="more">เพิ่ม</button></div>` : ''}
       ${i.t === 'tb' ? `<div class="seg" role="group" aria-label="เก้าอี้กี่ด้าน">${[[0, 'ไม่มีเก้าอี้'], [1, '1 ด้าน'], [2, '2 ด้าน']].map(([k, t]) => `<button type="button" data-side="${k}" class="${i.s === k ? 'on' : ''}" aria-pressed="${i.s === k}">${t}</button>`).join('')}</div>` : ''}
-      <div class="row"><div class="pad"><button type="button" class="btn icon" data-by="0,-1" aria-label="เลื่อนขึ้น">${icon('up')}</button><button type="button" class="btn icon" data-by="-1,0" aria-label="เลื่อนซ้าย">${icon('left')}</button><button type="button" class="btn icon" data-by="0,1" aria-label="เลื่อนลง">${icon('down')}</button><button type="button" class="btn icon" data-by="1,0" aria-label="เลื่อนขวา">${icon('right')}</button></div>
-      <div class="stack grow"><button type="button" class="btn" data-do="turn">${icon('turn')}หมุน</button><button type="button" class="btn" data-do="copy">${icon('copy')}ทำซ้ำ</button><button type="button" class="btn danger" data-do="remove">${icon('x')}ลบ</button></div></div>`;
+      <div class="pad"><button type="button" class="btn icon" data-by="0,-1" aria-label="เลื่อนขึ้น">${icon('up')}</button><button type="button" class="btn icon" data-by="-1,0" aria-label="เลื่อนซ้าย">${icon('left')}</button><button type="button" class="btn icon" data-by="0,1" aria-label="เลื่อนลง">${icon('down')}</button><button type="button" class="btn icon" data-by="1,0" aria-label="เลื่อนขวา">${icon('right')}</button></div>
+      <div class="acts3"><button type="button" class="btn" data-do="turn">${icon('turn')}หมุน</button><button type="button" class="btn" data-do="copy">${icon('copy')}ทำซ้ำ</button><button type="button" class="btn danger" data-do="remove">${icon('x')}ลบ</button></div>`;
   }
   let result;
   function draw(partial) {
@@ -313,11 +334,11 @@ function plannerPage(box, opts) {
     result = open ? { seats: 0, bad: {}, list: [{ ok: s.n > 0 && s.n <= R.cap, text: !(s.n > 0) ? 'กรุณาระบุจำนวนผู้เข้าร่วม' : s.n <= R.cap ? `ไม่เกินความจุห้อง ${R.cap} คน` : `เกินความจุห้อง ${s.n - R.cap} คน` }, { ok: true, text: 'ไม่ต้องใช้โต๊ะและเก้าอี้' }] } : Plan.check(R, s.items, s.n, s.per);
     const enough = result.list.every((x) => x.ok);
     if (!$('.planner', box)) {
-      show(box, `<button type="button" class="btn ghost back" data-do="back">${icon('left')}กลับไปฟอร์มจอง</button><h1>สร้างผังห้อง</h1><div class="planner"><div class="card" data-p="controls"></div><div class="stack mid"><div class="card"><div class="split"><div><h2>ผัง${esc(R.name)}</h2><p class="mut">${(R.c * CELL).toFixed(1)} × ${(R.r * CELL).toFixed(1)} ม. · จุ ${R.cap} ที่ · 1 ช่อง = 60 ซม.</p></div>
+      const size = `${(R.c * CELL).toFixed(1)} × ${(R.r * CELL).toFixed(1)} ม. จุ ${R.cap} ที่${R.stage ? ` เวที ${R.stage.join(' × ')} ม.${R.sh > 1 ? ' (ภาพย่อความลึกเวที)' : ''}` : ''} · 1 ช่อง = 60 ซม.`;
+      show(box, `<div class="plantop"><button type="button" class="btn ghost back" data-do="back">${icon('left')}<span>กลับ<span class="only-d">ไปฟอร์มจอง</span></span></button><div class="grow"><h1>สร้างผัง${esc(R.name)}</h1><p class="mut">${size}</p></div>
         <div class="row" data-p="tools"><button type="button" class="btn only-m" data-do="zoom">${icon('find')}<span>ขยายผัง</span></button><button type="button" class="btn" data-do="undo">${icon('undo')}เลิกทำ</button><button type="button" class="btn" data-do="clear">${icon('x')}ล้างผัง</button></div></div>
-        <div class="planbox"><svg class="plan" viewBox="0 0 ${R.c} ${R.r}" role="group" aria-label="ผังห้อง"></svg></div><p class="mut only-d">ลากเพื่อย้าย หรือใช้ปุ่มลูกศร กด R เพื่อหมุน กด Delete เพื่อลบ</p><p class="mut only-m">แตะชุดในผังหนึ่งครั้งเพื่อเลือก แล้วลากหรือกดปุ่มเพื่อย้าย</p></div>
-        <div class="card" data-p="adds"><h2>2. เพิ่มเอง</h2><div class="adds">${[['tb2', 'โต๊ะ 2 ด้าน', Math.min(s.per, R.len) * 2 + ' ที่'], ['tb1', 'โต๊ะ 1 ด้าน', Math.min(s.per, R.len) + ' ที่'], ['rd', 'โต๊ะกลม', '8 ที่'], ['ch', 'ชุดเก้าอี้', '5 ที่ ปรับได้'], ['st', 'เวทีเสริม', '3.6 × 1.2 ม.'], ['pd', 'โพเดียม', '60 ซม.']].map(([k, a, b]) => `<button type="button" class="btn" data-add="${k}">${icon('plus')}<span>${a}<small>${b}</small></span></button>`).join('')}</div></div></div>
-        <div class="stack"><div class="card" data-p="checks"></div><div class="card" data-p="chosen"></div>${note('', `ทุกผังวัดจากเวทีหน้าห้อง และเว้นทางเดินริมผนัง 60 ซม. จึงใช้ได้ไม่ว่าประตูอยู่ด้านใด โต๊ะยาว ${R.cm} ซม. นั่งได้ ${R.per} ตัวต่อด้าน`)}</div></div>`);
+        <div class="planner"><div class="card" data-p="controls"></div><div class="card mid"><div data-p="adds" role="group" aria-label="เพิ่มเอง"><div class="adds">${[['tb2', 'โต๊ะ 2 ด้าน', Math.min(s.per, R.len) * 2 + ' ที่'], ['tb1', 'โต๊ะ 1 ด้าน', Math.min(s.per, R.len) + ' ที่'], ['rd', 'โต๊ะกลม', '8 ที่'], ['ch', 'ชุดเก้าอี้', '5 ที่ ปรับได้'], ['st', 'เวทีเสริม', '3.6 × 1.2 ม.'], ['pd', 'โพเดียม', '60 ซม.']].map(([k, a, b]) => `<button type="button" class="btn" data-add="${k}">${icon('plus')}<span>${a}<small>${b}</small></span></button>`).join('')}</div></div><div class="planbox"><svg class="plan" viewBox="${view.box}" data-css="--ratio: ${view.ratio}" role="group" aria-label="ผังห้อง"></svg></div></div>
+        <div class="side"><div class="card" data-p="checks"></div><div class="card" data-p="chosen"></div></div></div>`);
     }
     // ระหว่างแก้ทีละชิ้นไม่วาดช่องกรอกใหม่ เพื่อไม่ให้ตำแหน่งที่กำลังกรอกหลุด
     if (!partial) {
@@ -327,15 +348,15 @@ function plannerPage(box, opts) {
     }
     const svg = $('svg.plan', box);
     const at = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.id;
-    svg.innerHTML = planBody(R, open ? [] : s.items, s.per, { bad: result.bad, sel, edit: true });
+    svg.innerHTML = view.wrap(planBody(R, open ? [] : s.items, s.per, { bad: result.bad, sel, edit: true, top: view.top }));
     if (at) { const g = $(`[data-id="${at}"]`, svg); if (g) g.focus({ preventScroll: true }); }
-    svg.style.width = zoom ? '250%' : '';
+    svg.style.width = zoom ? (view.ratio < 0.8 ? '130%' : '250%') : '';
     for (const p of ['tools', 'adds', 'chosen']) $(`[data-p=${p}]`, box).hidden = open;
     const pressed = document.activeElement && document.activeElement.closest && document.activeElement.closest('[data-p=chosen]') && ['do', 'by', 'side'].map((k) => document.activeElement.dataset[k] && `[data-${k}="${document.activeElement.dataset[k]}"]`).find(Boolean);
     show($('[data-p=chosen]', box), chosen());
     if (pressed) { const b = $('[data-p=chosen] ' + pressed, box); if (b) b.focus({ preventScroll: true }); }
-    show($('[data-p=checks]', box), `<h2>ตรวจผัง</h2>${open ? '' : `<p><span class="seats ${result.seats >= s.n && s.n ? '' : 'bad-text'}">${result.seats}</span> ที่นั่ง จากผู้เข้าร่วม ${s.n || 0} คน</p>`}
-      <ul class="checks" aria-live="polite">${result.list.map((x) => `<li class="${x.ok ? '' : 'x'}">${icon(x.ok ? 'ok' : 'x')}<span>${esc(x.text)}</span></li>`).join('')}</ul><button type="button" class="btn main big wide" data-do="save" ${enough ? '' : 'disabled'}>${open ? 'ใช้แบบห้องโล่ง' : 'ใช้ผังนี้'}</button>${enough ? '' : '<p class="mut">แก้ข้อที่ขึ้นสีแดงก่อน จึงใช้ผังนี้ได้</p>'}`);
+    show($('[data-p=checks]', box), `<h2 class="vh">ตรวจผัง</h2>${open ? '' : `<p><span class="seats ${result.seats >= s.n && s.n ? '' : 'bad-text'}">${result.seats}</span> ที่นั่ง จากผู้เข้าร่วม ${s.n || 0} คน</p>`}
+      <ul class="checks" aria-live="polite">${result.list.map((x) => `<li class="${x.ok ? '' : 'x'}">${icon(x.ok ? 'ok' : 'x')}<span>${esc(x.text)}</span></li>`).join('')}</ul><button type="button" class="btn main big wide" data-do="save" ${enough ? '' : 'disabled'}>${open ? 'ใช้แบบห้องโล่ง' : 'ใช้ผังนี้'}</button>`);
   }
 
   const acts = {
@@ -387,13 +408,13 @@ function plannerPage(box, opts) {
     if (!g || (e.pointerType !== 'mouse' && Number(g.dataset.id) !== sel)) return;
     const i = s.items.find((x) => x.id === Number(g.dataset.id));
     const svg = $('svg.plan', box);
-    drag = { g, i, to: i, x: e.clientX, y: e.clientY, cell: svg.getBoundingClientRect().width / R.c };
+    drag = { g, i, to: i, x: e.clientX, y: e.clientY, cell: svg.getBoundingClientRect().width / view.across };
     svg.setPointerCapture(e.pointerId);
   };
   box.onpointermove = (e) => {
     if (!drag) return;
     const { i } = drag;
-    drag.to = Plan.clamp(R, i, i.x + Math.round((e.clientX - drag.x) / drag.cell), i.y + Math.round((e.clientY - drag.y) / drag.cell));
+    drag.to = move(i, toRoom(Math.round((e.clientX - drag.x) / drag.cell), Math.round((e.clientY - drag.y) / drag.cell)));
     drag.g.setAttribute('transform', `translate(${drag.to.x} ${drag.to.y})`);
   };
   box.onpointerup = box.onpointercancel = () => {
