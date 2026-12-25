@@ -11,10 +11,10 @@ function thaiDate_(iso) {
   return d + ' ' + months[m - 1] + ' ' + (y + 543);
 }
 
-/** ข้อความสถานะที่บอกด้วยว่ารอใคร เช่น รอโสตฯ หรือ รอรองผู้อำนวยการ */
+/** ข้อความสถานะที่บอกด้วยว่ารอใคร เช่น รอหัวหน้างานโสตฯ หรือ รอรองผู้อำนวยการ */
 function statusText_(r) {
-  if (r.status === STATUS.CHECK) return 'รอ' + Object.keys(r.sections).filter((k) => r.sections[k].state === 'wait').map((k) => SECTION[k]).join('และ');
-  if (r.status === STATUS.WAIT) return 'รอ' + r.steps.find((s) => s.state === 'wait').name;
+  if (r.status === STATUS.CHECK) return 'รอเจ้าหน้าที่ตรวจ';
+  if (r.status === STATUS.WAIT) return 'รอ' + waitingSteps_(r).map((s) => s.name).join('และ');
   return r.status;
 }
 
@@ -53,25 +53,28 @@ function mailRequester_(r, subject, heading, detail) {
     r.status === STATUS.APPROVED ? ['เปิดบันทึกข้อความ อค-01 (พิมพ์หรือบันทึกเป็น PDF ได้)', SITE_URL + 'doc.html#no=' + encodeURIComponent(r.no) + '&k=' + docKey_(r)] : null);
 }
 
-/** อีเมลเจ้าหน้าที่ที่ดูแลส่วนนั้น ผู้มีสิทธิ์เต็มได้รับทุกส่วน */
-function sectionEmails_(section) {
-  return read_('staff').filter((x) => x.role === SECTION[section] || x.role === ROLE.FULL).map((x) => x.email).join(',');
+/** อีเมลเจ้าหน้าที่ที่ดูแลส่วนใดส่วนหนึ่งในรายการนี้ */
+function staffEmails_(sections) {
+  return read_('staff').filter((x) => sections.some((k) => worksOn_(x, k))).map((x) => x.email).join(',');
 }
 const staffLink_ = (r) => ['เปิดคำขอนี้', SITE_URL + 'staff.html#no=' + encodeURIComponent(r.no)];
-function mailSection_(section, r, subject, heading, detail) {
-  return send_(sectionEmails_(section), subject + ' เลขที่ ' + r.no, heading, [['ผู้ขอ', r.name + ' (' + r.department + ')']].concat(requestRows_(r)), detail,
-    'อีเมลนี้ส่งถึงเจ้าหน้าที่' + SECTION[section], staffLink_(r));
+/** แจ้งเจ้าหน้าที่ผู้ตรวจ และผู้ดูแลงานโสตฯ เมื่อคำขอใช้งานโสตฯ */
+function mailStaff_(r, subject, heading, detail) {
+  const sections = Object.keys(r.sections);
+  return send_(staffEmails_(sections), subject + ' เลขที่ ' + r.no, heading,
+    [['ผู้ขอ', r.name + ' (' + r.department + ')'], ['งานที่เกี่ยวข้อง', sections.map((k) => SECTION[k]).join(' และ ')]].concat(requestRows_(r)), detail,
+    'อีเมลนี้ส่งถึงเจ้าหน้าที่ที่ดูแลงานในคำขอนี้', staffLink_(r));
 }
 
 /** แจ้งผู้อนุมัติขั้นถัดไป เฉพาะขั้นที่ใส่อีเมลไว้ในหน้าตั้งค่า */
 function mailApprover_(r) {
   if (r.status !== STATUS.WAIT) return;
-  const step = r.steps.find((s) => s.state === 'wait');
-  const row = read_('approvers').find((x) => x.id === step.id);
-  if (row && row.email) {
-    send_(row.email, 'คำขอใช้ห้องรอพิจารณา เลขที่ ' + r.no, 'มีคำขอใช้ห้องรอ' + step.name + 'พิจารณา', [['ผู้ขอ', r.name + ' (' + r.department + ')']].concat(requestRows_(r)), '',
+  const rows = approvers_();
+  waitingSteps_(r).forEach((step) => {
+    const row = rows.find((x) => x.id === step.id);
+    if (row && row.email) send_(row.email, 'คำขอใช้ห้องรอพิจารณา เลขที่ ' + r.no, 'มีคำขอใช้ห้องรอ' + step.name + 'พิจารณา', [['ผู้ขอ', r.name + ' (' + r.department + ')']].concat(requestRows_(r)), '',
       'เจ้าหน้าที่จะนำคำขอเสนอและบันทึกผลในระบบ ท่านไม่ต้องเข้าสู่ระบบ');
-  }
+  });
 }
 
 /** ทำงานเองทุกวันราว 15.00 น. แจ้งงานของวันพรุ่งนี้ให้เจ้าหน้าที่และผู้ขอ (setup เป็นผู้ตั้งเวลา) */
@@ -80,13 +83,15 @@ function remindTomorrow() {
   d.setUTCDate(d.getUTCDate() + 1);
   const tomorrow = d.toISOString().slice(0, 10);
   const jobs = read_('requests').filter((r) => r.status === STATUS.APPROVED && r.date === tomorrow).sort((a, b) => (a.startTime < b.startTime ? -1 : 1));
-  Object.keys(SECTION).forEach((k) => {
-    const mine = jobs.filter((r) => r.sections[k]);
+  // ผู้ตรวจได้งานทุกส่วนในฉบับเดียว ผู้ดูแลโสตฯ ได้เฉพาะงานโสตฯ
+  [CHECKERS, [ROLE.AV]].forEach((roles) => {
+    const own = Object.keys(SECTION).filter((k) => worksOn_({ role: roles[0] }, k));
+    const mine = jobs.filter((r) => own.some((k) => r.sections[k]));
     if (!mine.length) return;
-    send_(sectionEmails_(k), 'งานเตรียมห้องวันที่ ' + thaiDate_(tomorrow), 'พรุ่งนี้มีงานของ' + SECTION[k] + ' ' + mine.length + ' รายการ',
+    send_(read_('staff').filter((x) => roles.indexOf(x.role) >= 0).map((x) => x.email).join(','), 'งานเตรียมห้องวันที่ ' + thaiDate_(tomorrow), 'พรุ่งนี้มีงาน' + (own.length > 1 ? '' : SECTION[own[0]]) + ' ' + mine.length + ' รายการ',
       mine.map((r) => [r.startTime + '-' + r.endTime, r.roomName + ' · ' + r.title + ' (' + r.no + ')'
-        + r.items.filter((i) => i.section === k).map((i) => ' · ' + i.name + ' ' + quantity_(i)).join('')
-        + (k === 'av' && r.screen ? ' · ' + r.screen + (r.screenFile ? '' : ' ยังไม่มีภาพ') : '')]), '',
+        + r.items.filter((i) => own.indexOf(i.section) >= 0).map((i) => ' · ' + i.name + ' ' + quantity_(i)).join('')
+        + (r.screen ? ' · ' + r.screen + (r.screenFile ? '' : ' ยังไม่มีภาพ') : '')]), '',
       'บันทึกว่าเตรียมแล้วได้ที่ ' + SITE_URL + 'staff.html');
   });
   jobs.forEach((r) => mailRequester_(r, 'พรุ่งนี้ท่านจองห้องไว้', 'พรุ่งนี้ท่านจองห้องไว้', r.screen && !r.screenFile ? 'ท่านยังไม่ได้แนบภาพป้ายขึ้นจอ กรุณาส่งให้งานโสตฯ' : ''));

@@ -4,7 +4,7 @@ const DOMAIN = 'bp-school.ac.th';
 const TZ = 'Asia/Bangkok';
 
 const STATUS = {
-  CHECK: 'รอเจ้าหน้าที่', // ขั้นที่ 2 อาคารสถานที่และโสตฯ ตรวจพร้อมกัน
+  CHECK: 'รอเจ้าหน้าที่', // ขั้นที่ 2 เจ้าหน้าที่คนเดียวตรวจทั้งคำขอ
   WAIT: 'รออนุมัติ', // รอผู้อนุมัติตามลำดับในชีต "ขั้นอนุมัติ"
   APPROVED: 'อนุมัติแล้ว',
   REJECTED: 'ไม่อนุมัติ',
@@ -12,9 +12,11 @@ const STATUS = {
 };
 const ACTIVE_STATUSES = [STATUS.CHECK, STATUS.WAIT, STATUS.APPROVED];
 
-// ส่วนงานที่ตรวจคำขอ
+// ส่วนงานของคำขอ เจ้าหน้าที่คนเดียวตรวจทุกส่วน แต่หัวหน้างานอนุมัติแยกตามส่วน
 const SECTION = { building: 'อาคารสถานที่', av: 'โสตฯ' };
 const ROLE = { BUILDING: 'อาคารสถานที่', AV: 'โสตฯ', FULL: 'สิทธิ์เต็ม', VIEWER: 'ผู้บริหาร' };
+// บทบาท "อาคารสถานที่" ในชีตคือเจ้าหน้าที่ผู้ตรวจคำขอ ดูแลทั้งสองส่วน ส่วน "โสตฯ" ดูแลเฉพาะอุปกรณ์และงานโสตฯ
+const CHECKERS = [ROLE.BUILDING, ROLE.FULL]; // ตรวจคำขอในขั้นที่ 2 ได้
 const ROLES = [ROLE.BUILDING, ROLE.AV, ROLE.FULL, ROLE.VIEWER];
 
 const ACTIVE = 'ใช้';
@@ -35,8 +37,8 @@ const TABLE = {
     ['people', 'ผู้เข้าร่วม', 'num'], ['setup', 'รูปแบบจัดห้อง'], ['layout', 'ผังห้อง', 'json'],
     ['items', 'อุปกรณ์', 'json'], // [{ id, name, unit, section, qty, given }] given = จำนวนที่เจ้าหน้าที่จัดให้
     ['screen', 'ภาพขึ้นจอ'], ['screenAt', 'เริ่มขึ้นภาพ'], ['screenFile', 'ไฟล์ภาพขึ้นจอ', 'json'], ['files', 'ไฟล์แนบ', 'json'],
-    ['sections', 'ผลตรวจของเจ้าหน้าที่', 'json'], // { building: { state, at, by, proxy, note, owner, ready }, av: {...} }
-    ['steps', 'ผลอนุมัติ', 'json'], // [{ id, name, short, person, state, at, by, note }]
+    ['sections', 'ผลตรวจของเจ้าหน้าที่', 'json'], // { building: { state, person, at, by, note, owner, ready }, av: {...} }
+    ['steps', 'ผลอนุมัติ', 'json'], // [{ id, name, short, section, person, state, at, by, note }]
     ['reason', 'เหตุผลที่ไม่อนุมัติหรือยกเลิก'],
   ]],
   history: ['ประวัติ', [['at', 'เวลา'], ['no', 'เลขที่'], ['who', 'ผู้ทำรายการ'], ['action', 'รายการ'], ['detail', 'รายละเอียด']]],
@@ -66,6 +68,12 @@ const RECORDERS = ['อาคารสถานที่และสิทธิ
 const DEFAULT_SETTINGS = {
   announcement: '', // ข้อความประกาศหน้าแรก
   recorders: RECORDERS[0], // ใครบันทึกผลแทนผู้อนุมัติได้
+  checker: '', // ชื่อเจ้าหน้าที่ผู้ตรวจขั้นที่ 2
+};
+// หัวหน้างานของแต่ละส่วน อยู่ในขั้นที่ 3 เสมอ ชีตที่สร้างก่อนมีหัวหน้างานโสตฯ ใช้ค่าตั้งต้นนี้
+const HEADS = {
+  building: { id: 'S01', name: 'หัวหน้างานอาคารสถานที่', short: 'หัวหน้างาน', active: ACTIVE },
+  av: { id: 'AV', name: 'หัวหน้างานโสตฯ', short: 'หัวหน้างานโสตฯ', active: ACTIVE },
 };
 
 /** รันครั้งเดียวจากหน้าแก้ไข Apps Script: สร้างแท็บฐานข้อมูล ข้อมูลตั้งต้น โฟลเดอร์ไฟล์แนบ และรหัสลับ รันซ้ำได้ ข้อมูลเดิมไม่หาย */
@@ -232,7 +240,8 @@ function seeds_() {
     units: av.reduce((all, [itemId, code, n]) => all.concat(Array.from({ length: n }, (_, i) => (
       { code: code + '-' + String(i + 1).padStart(2, '0'), itemId: itemId, state: UNIT_STATES[0], updatedAt: now_() }))), []),
     approvers: [
-      { id: 'S01', name: 'หัวหน้างานอาคารสถานที่', short: 'หัวหน้างาน', active: ACTIVE },
+      Object.assign({}, HEADS.building),
+      Object.assign({}, HEADS.av),
       { id: 'S02', name: 'รองผู้อำนวยการ', short: 'รอง ผอ.', active: ACTIVE },
       { id: 'S03', name: 'ผู้อำนวยการ', short: 'ผอ.', active: ACTIVE },
     ],

@@ -99,13 +99,13 @@ function navItems() {
   const cal = ['calendar', 'cal', 'ตารางห้อง', 'ตาราง'];
   const reports = ['reports', 'bars', 'รายงาน'];
   if (isViewer()) return [home, cal, reports];
-  if (isAv()) return [home, cal, ['queue', 'inbox', 'คิวตรวจ', 'คิว'], ['gear', 'mic', 'อุปกรณ์'], reports];
+  if (isAv()) return [home, cal, ['queue', 'inbox', 'คำขอ', 'คำขอ'], ['gear', 'mic', 'อุปกรณ์'], reports];
   return [home, cal, ['queue', 'inbox', 'คิวคำขอ', 'คิว'], ['rooms', 'grid', 'ข้อมูลหลัก', 'ข้อมูล'], reports];
 }
 const parentOf = (page) => ({ detail: 'queue', book: 'queue', plan: 'queue', stock: 'rooms', settings: 'rooms', gear: isAv() ? 'gear' : 'rooms' }[page] || page);
 function enter() {
   drawNav(navItems(), go);
-  drawWho(S.me.name, S.me.role, ['<button type="button" data-me="password">เปลี่ยนรหัสผ่าน</button>', '<a href="./">หน้าจองห้องของครู</a>', '<button type="button" data-me="out">ออกจากระบบ</button>']);
+  drawWho(S.me.name, roleName(S.me.role), ['<button type="button" data-me="password">เปลี่ยนรหัสผ่าน</button>', '<a href="./">หน้าจองห้องของครู</a>', '<button type="button" data-me="out">ออกจากระบบ</button>']);
   $('[data-me=password]').onclick = () => changePassword();
   $('[data-me=out]').onclick = signedOut;
   const no = linkNo();
@@ -119,7 +119,7 @@ const waitingList = () => S.requests.filter((r) => isWaiting(r) && !isOver(r)).s
 const byUse = (a, b) => (a.date + a.startTime < b.date + b.startTime ? -1 : 1);
 const mySections = () => Object.keys(SECTION).filter((k) => S.can[k]);
 /** คำขอนี้รอให้คนที่เข้าใช้งานอยู่บันทึกผลหรือไม่ */
-const canAct = (r) => !isOver(r) && (r.status === 'รอเจ้าหน้าที่' ? waitingSections(r).some((k) => S.can[k]) : r.status === 'รออนุมัติ' && S.can.record);
+const canAct = (r) => !isOver(r) && (r.status === 'รอเจ้าหน้าที่' ? S.can.check !== false && waitingSections(r).some((k) => S.can[k]) : r.status === 'รออนุมัติ' && S.can.record);
 /** ตารางในรูปแบบเดียวกับ getBoard แต่กดเปิดคำขอได้ และเห็นรายการที่ไม่อนุมัติ except = ไม่นับคำขอนี้ */
 function boardOf(from, to, except) {
   return { rooms: S.rooms, closures: S.closures, items: S.items,
@@ -151,14 +151,15 @@ function drawHome() {
   const todays = live().filter((r) => r.date === today());
   const off = states.filter((s) => s.kind === 'off').length;
   const urgent = mine.filter((r) => r.date === today());
-  $('#heroTitle').textContent = mine.length ? `มีคำขอรอท่าน ${mine.length} รายการ` : 'ไม่มีคำขอที่รอท่าน';
+  $('#heroTitle').textContent = isAv() && !mine.length ? 'งานโสตฯ ของโรงเรียน' : mine.length ? `มีคำขอรอท่าน ${mine.length} รายการ` : 'ไม่มีคำขอที่รอท่าน';
   $('#heroText').textContent = urgent.length ? `มี ${urgent.length} รายการที่ใช้ห้องวันนี้ ควรบันทึกผลก่อน ${hm(urgent[0].startTime)} น.` : dayLong(today());
   show('#heroGo', `<button type="button" class="btn" data-go="queue">${icon('inbox')}ไปที่คิวคำขอ</button><button type="button" class="btn glass" data-go="book">${icon('plus')}จองแทนผู้อื่น</button>`);
   if (isAv()) {
     const av = S.items.filter((i) => i.section === 'av');
     const sum = (k) => av.reduce((n, i) => n + i[k], 0);
     const jobs = todays.filter((r) => r.sections.av);
-    show('#kpis', kpi(mine.length, 'รอโสตฯ ตรวจ', urgent.length ? 'ใช้วันนี้ ' + urgent.length : 'ไม่มีงานเร่งวันนี้', 'inbox') + kpi(jobs.length, 'งานวันนี้', 'ขึ้นภาพบนจอ ' + jobs.filter((r) => r.screen).length, 'screen')
+    const coming = waiting.filter((r) => r.sections.av);
+    show('#kpis', kpi(coming.length, 'คำขอที่ใช้งานโสตฯ', 'รออนุมัติ', 'inbox') + kpi(jobs.length, 'งานวันนี้', 'ขึ้นภาพบนจอ ' + jobs.filter((r) => r.screen).length, 'screen')
       + kpi(sum('usable'), 'อุปกรณ์ใช้งานได้', 'จาก ' + sum('total') + ' ชิ้น', 'mic') + kpi(sum('broken'), 'ซ่อมหรือชำรุด', 'ยืมออก ' + sum('out'), 'off'));
   } else {
     show('#kpis', kpi(waiting.length, 'รอดำเนินการ', 'ใช้ห้องวันนี้ ' + waiting.filter((r) => r.date === today()).length, 'inbox') + kpi(todays.length, 'การจองวันนี้', 'อนุมัติแล้ว ' + todays.filter((r) => r.status === 'อนุมัติแล้ว').length, 'cal')
@@ -198,17 +199,18 @@ const Q = { filter: '', text: '', room: '', sort: 'use', limit: 40 };
 function queueFilters() {
   const waiting = waitingList();
   const steps = {}; // เรียงตามลำดับขั้น
-  waiting.filter((r) => r.status === 'รออนุมัติ').sort((a, b) => a.steps.indexOf(nextStep(a)) - b.steps.indexOf(nextStep(b))).forEach((r) => { const s = nextStep(r); (steps[s.name] = steps[s.name] || []).push(r); });
+  const at = (r) => groupSteps(r.steps).findIndex((s) => s.state === 'wait');
+  waiting.filter((r) => r.status === 'รออนุมัติ').sort((a, b) => at(a) - at(b)).forEach((r) => waitingSteps(r).forEach((s) => { (steps[s.name] = steps[s.name] || []).push(r); }));
   const late = S.requests.filter((r) => isWaiting(r) && isOver(r));
-  return [['mine', 'รอท่านบันทึก', waiting.filter(canAct)], ['wait', 'รอดำเนินการ', waiting],
-    ...Object.keys(SECTION).map((k) => [k, 'รอ' + SECTION[k], waiting.filter((r) => r.status === 'รอเจ้าหน้าที่' && waitingSections(r).includes(k))]),
+  return [isAv() ? ['av', 'ใช้งานโสตฯ', waiting.filter((r) => r.sections.av)] : ['mine', 'รอท่านบันทึก', waiting.filter(canAct)], ['wait', 'รอดำเนินการ', waiting],
+    ['check', 'รอเจ้าหน้าที่ตรวจ', waiting.filter((r) => r.status === 'รอเจ้าหน้าที่')],
     ...Object.keys(steps).map((n) => ['s' + n, 'รอ' + n, steps[n]]), ...(late.length ? [['late', 'เลยเวลาใช้แล้ว', late]] : []),
     ['ok', 'อนุมัติแล้ว', S.requests.filter((r) => r.status === 'อนุมัติแล้ว')], ['no', 'ไม่อนุมัติหรือยกเลิก', S.requests.filter((r) => !isLive(r))], ['all', 'ทั้งหมด', S.requests]];
 }
 function drawQueue() {
   const filters = queueFilters();
-  if (!filters.some((f) => f[0] === Q.filter)) Q.filter = filters[0][2].length ? 'mine' : 'wait';
-  show('#queue', `<div class="split"><h1>${isAv() ? 'คิวตรวจ' : 'คิวคำขอ'}</h1><button type="button" class="btn" data-go="book">${icon('plus')}จองแทนผู้อื่น</button></div><div class="card">
+  if (!filters.some((f) => f[0] === Q.filter)) Q.filter = filters[0][2].length ? filters[0][0] : 'wait';
+  show('#queue', `<div class="split"><h1>${isAv() ? 'คำขอ' : 'คิวคำขอ'}</h1><button type="button" class="btn" data-go="book">${icon('plus')}จองแทนผู้อื่น</button></div><div class="card">
     <div class="chips" role="group" aria-label="กรองตามสถานะ">${filters.map(([k, t, list]) => `<button type="button" data-filter="${esc(k)}" class="${Q.filter === k ? 'on' : ''}" aria-pressed="${Q.filter === k}">${esc(t)} ${list.length}</button>`).join('')}</div>
     <div class="row"><label class="search">${icon('find')}<span class="vh">ค้นหา</span><input name="text" type="search" value="${esc(Q.text)}" placeholder="ค้นหาเลขที่ ชื่อผู้ขอ หรือกิจกรรม"></label><div class="row pair"><div>${select('room', [['', 'ทุกห้อง'], ...S.rooms.map((r) => [r.id, r.name])], Q.room, 'aria-label="ห้อง"')}</div><div>${select('sort', [['use', 'ใช้ห้องเร็วสุดก่อน'], ['late', 'ใช้ห้องหลังสุดก่อน'], ['new', 'ส่งล่าสุดก่อน']], Q.sort, 'aria-label="เรียงตาม"')}</div></div></div><div id="rows"></div></div>
     ${note('', 'ผู้อนุมัติไม่ต้องเข้าระบบ เจ้าหน้าที่นำคำขอเสนอตามลำดับ แล้วบันทึกผลแทนในหน้านี้')}`);
@@ -261,7 +263,7 @@ function open(no, back) {
       <div class="card"><h2>อุปกรณ์</h2>${gearHtml(r)}</div></div>
     <div class="stack">${acting ? `<form class="card" id="decide"></form>` : ''}
       ${r.status === 'อนุมัติแล้ว' && !isOver(r) && mySections().some((k) => r.sections[k]) ? `<div class="card"><h2>เตรียมงาน</h2><div class="row">${mySections().filter((k) => r.sections[k]).map((k) => readyButton(r, k, true)).join('')}</div></div>` : ''}
-      ${!acting && isWaiting(r) && !isOver(r) ? note('', r.status === 'รอเจ้าหน้าที่' ? 'รอ' + waitingSections(r).map((k) => SECTION[k]).join('และ') + 'ตรวจ' : 'รอ' + esc(nextStep(r).name) + ' ผู้ที่บันทึกผลได้คือ' + esc(S.recorders)) : ''}
+      ${!acting && isWaiting(r) && !isOver(r) ? note('', r.status === 'รอเจ้าหน้าที่' ? 'รอเจ้าหน้าที่ตรวจ' : 'รอ' + esc(waitingSteps(r).map((s) => s.name).join('และ')) + ' ผู้ที่บันทึกผลได้คือ' + esc(recorderName(S.recorders))) : ''}
       <div class="card"><h2>ไทม์ไลน์</h2>${timelineHtml(r)}</div>
       <div class="card"><h2>เอกสารและการแก้ไข</h2><a class="btn" href="doc.html#no=${encodeURIComponent(r.no)}&k=${encodeURIComponent(r.key)}&by=staff" target="_blank" rel="noopener">${icon('get')}พิมพ์บันทึกข้อความ อค-01</a>
         ${canEdit ? `<button type="button" class="btn" data-do="edit">${icon('edit')}แก้ไขวัน เวลา ห้อง</button>` : ''}${undoable ? `<button type="button" class="btn" data-do="undo">${icon('undo')}ย้อนผลล่าสุด</button>` : ''}${canEdit ? `<button type="button" class="btn danger" data-do="cancel">${icon('x')}ยกเลิกคำขอ</button>` : ''}</div></div></div>`);
@@ -290,6 +292,7 @@ async function loadScreen(r) {
 }
 
 const yesNo = (name, yes, no) => `<div class="choice" role="radiogroup"><label class="y"><input type="radio" name="${name}" value="yes" required>${icon('ok')}${yes}</label><label class="n"><input type="radio" name="${name}" value="no">${icon('x')}${no}</label></div>`;
+const checkerName = () => (S.checker ? S.checker.name || S.checker.first : '');
 const reasonField = (name) => `<div data-why="${name}" hidden>${field('เหตุผล', select(name + 'Reason', [['', 'เลือกเหตุผล'], ...REASONS], '', 'required disabled'), '', true)}</div>`;
 /** เหตุผลแสดงเมื่อเลือกไม่อนุมัติ */
 function watchWhy(form) {
@@ -303,22 +306,16 @@ function watchWhy(form) {
 }
 const NOTE = field('หมายเหตุถึงผู้ขอ', '<textarea name="note" maxlength="400" placeholder="ผู้ขอเห็นข้อความนี้ในไทม์ไลน์"></textarea>');
 
-/** ขั้นที่ 2 ผู้มีสิทธิ์เต็มเลือกบันทึกสองส่วนพร้อมกันหรือทีละส่วนได้ */
+/** ขั้นที่ 2 เจ้าหน้าที่คนเดียวบันทึกผลเดียวของทั้งคำขอ */
 function checkForm(form, r) {
-  const can = waitingSections(r).filter((k) => S.can[k]);
-  let use = can;
+  const use = waitingSections(r).filter((k) => S.can[k]);
   const board = busyBoard(r.date, r.no);
   const free = freeItems(board, r);
-  const draw = () => {
-    show(form, `<h2>ขั้นที่ 2: ตรวจส่วน${use.map((k) => SECTION[k]).join('และ')}</h2>
-      ${can.length > 1 ? `<div class="seg" role="group" aria-label="บันทึกส่วนใด">${[[can, 'ทั้งสองส่วน'], ...can.map((k) => [[k], SECTION[k]])].map(([list, t], i) => `<button type="button" data-use="${i}" class="${list.join() === use.join() ? 'on' : ''}" aria-pressed="${list.join() === use.join()}">${t}</button>`).join('')}</div>` : ''}
-      ${use.map((k) => `<div class="part ${k}">${use.length > 1 ? `<div>${tag(k, SECTION[k])}</div>` : ''}${yesNo(k, 'จัดให้ได้', 'จัดให้ไม่ได้')}${reasonField(k)}<div class="stack" data-ok="${k}">${k === 'building' ? `${field('ห้องที่จัดให้', select('roomId', S.rooms.filter((x) => x.id === r.roomId || roomFor(board, x, r, r.people).ok).map((x) => [x.id, `${x.name} (${x.seats} ที่นั่ง)`]), r.roomId), '', true)}<div data-room></div>` : ''}
-        ${r.items.filter((i) => i.section === k).map((i) => { const max = Math.min(i.qty, free[i.id] || 0); return `<div class="gear"><div class="grow"><b>${esc(i.name)}</b><small>ขอ ${i.qty} ${esc(i.unit)} · ว่างช่วงนี้ ${free[i.id] || 0} ${esc(i.unit)}</small></div><span class="mut">จัดให้</span><input type="number" name="given_${i.id}" min="0" max="${max}" value="${max}" inputmode="numeric" aria-label="จำนวน${esc(i.name)}ที่จัดให้" required></div>`; }).join('')}
-        ${r.items.some((i) => i.section === k && (free[i.id] || 0) < i.qty) ? note('warn', 'อุปกรณ์ไม่พอตามที่ขอ จัดให้เท่าที่มีหรือเลือกจัดให้ไม่ได้') : ''}${field(k === 'av' ? 'ผู้ดูแลหน้างาน' : 'ผู้จัดเตรียมห้อง', select(k + 'Owner', [['', 'ยังไม่กำหนด'], ...S.owners[k]], S.owners[k].includes(S.me.name) ? S.me.name : ''))}</div></div>`).join('')}
-      ${NOTE}<button class="btn main big wide">บันทึกผล</button>`);
-    if (use.length === 1 && use[0] !== 'building' && r.sections.building && r.sections.building.state === 'wait') form.insertAdjacentHTML('beforeend', '<p class="mut">อาคารสถานที่ตรวจแยกต่างหาก ผู้อนุมัติจะได้รับคำขอเมื่อผ่านครบทั้งสองส่วน</p>');
-    roomNote();
-  };
+  show(form, `<h2>ขั้นที่ 2: เจ้าหน้าที่ตรวจ</h2>${checkerName() ? `<p>${esc(checkerName())}</p>` : ''}${yesNo('check', 'จัดให้ได้', 'จัดให้ไม่ได้')}${reasonField('check')}
+    <div class="stack" data-ok="check">${use.map((k) => `<div class="part ${k}"><div>${tag(k, 'งาน' + SECTION[k])}</div><div class="stack">${k === 'building' ? `${field('ห้องที่จัดให้', select('roomId', S.rooms.filter((x) => x.id === r.roomId || roomFor(board, x, r, r.people).ok).map((x) => [x.id, `${x.name} (${x.seats} ที่นั่ง)`]), r.roomId), '', true)}<div data-room></div>` : ''}
+      ${r.items.filter((i) => i.section === k).map((i) => { const max = Math.min(i.qty, free[i.id] || 0); return `<div class="gear"><div class="grow"><b>${esc(i.name)}</b><small>ขอ ${i.qty} ${esc(i.unit)} · ว่างช่วงนี้ ${free[i.id] || 0} ${esc(i.unit)}</small></div><span class="mut">จัดให้</span><input type="number" name="given_${i.id}" min="0" max="${max}" value="${max}" inputmode="numeric" aria-label="จำนวน${esc(i.name)}ที่จัดให้" required></div>`; }).join('')}
+      ${r.items.some((i) => i.section === k && (free[i.id] || 0) < i.qty) ? note('warn', 'อุปกรณ์ไม่พอตามที่ขอ จัดให้เท่าที่มีหรือเลือกจัดให้ไม่ได้') : ''}${field(k === 'av' ? 'ผู้ดูแลหน้างาน' : 'ผู้จัดเตรียมห้อง', select(k + 'Owner', [['', 'ยังไม่กำหนด'], ...S.owners[k]], S.owners[k].includes(S.me.name) ? S.me.name : ''))}</div></div>`).join('')}</div>
+    ${NOTE}<button class="btn main big wide">บันทึกผล</button>`);
   const roomNote = () => {
     if (!form.elements.roomId) return;
     const x = S.rooms.find((y) => y.id === form.elements.roomId.value);
@@ -326,24 +323,28 @@ function checkForm(form, r) {
     show($('[data-room]', form), s.ok ? note('ok', 'ห้องว่างตามเวลาที่ขอ ไม่ชนกับการจองอื่น' + (x.id !== r.roomId && r.layout ? ' ผังที่ผู้ขอจัดไว้จะถูกล้าง เพราะเปลี่ยนห้อง' : '')) : note('no', esc(x.name + ' ' + s.text)));
   };
   watchWhy(form);
-  form.onclick = (e) => { const b = e.target.closest('[data-use]'); if (b) { use = b.dataset.use === '0' ? can : [can[b.dataset.use - 1]]; draw(); } };
   form.addEventListener('change', (e) => { if (e.target.name === 'roomId') roomNote(); });
   form.onsubmit = (e) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(form));
     const input = { updatedAt: r.updatedAt, note: f.note };
     use.forEach((k) => {
-      input[k] = f[k] === 'yes' ? { ok: true, owner: f[k + 'Owner'], given: Object.fromEntries(r.items.filter((i) => i.section === k).map((i) => [i.id, Number(f['given_' + i.id])])), ...(k === 'building' ? { roomId: f.roomId } : {}) } : { ok: false, reason: f[k + 'Reason'] };
+      input[k] = f.check === 'yes' ? { ok: true, owner: f[k + 'Owner'], given: Object.fromEntries(r.items.filter((i) => i.section === k).map((i) => [i.id, Number(f['given_' + i.id])])), ...(k === 'building' ? { roomId: f.roomId } : {}) } : { ok: false, reason: f.checkReason };
     });
     act(['กำลังตรวจห้องและอุปกรณ์', 'กำลังบันทึกผล', 'กำลังส่งอีเมลแจ้ง'], 'บันทึกผลไม่สำเร็จ', 'บันทึกผลแล้ว', () => api('staffCheck', r.no, input), () => open(r.no));
   };
-  draw();
+  roomNote();
 }
 function decideForm(form, r) {
-  const step = nextStep(r);
-  const at = r.steps.indexOf(step) + 3;
-  const person = (S.approvers.find((a) => a.id === step.id) || {}).person;
-  show(form, `<h2>ขั้นที่ ${at}: บันทึกผลแทน${esc(step.name)}</h2>${person ? `<p>${esc(person)}</p>` : ''}${yesNo('result', 'อนุมัติ', 'ไม่อนุมัติ')}${reasonField('result')}${NOTE}<button class="btn main big wide">บันทึกผลและแจ้งผู้ขอ</button><p class="mut">บันทึกในชื่อของท่านว่าเป็นผู้บันทึกแทน</p>`);
+  const list = waitingSteps(r);
+  let step = list[0];
+  const draw = () => {
+    const at = groupSteps(r.steps).findIndex((s) => s === step || (s.parts || []).includes(step)) + 3;
+    const person = (S.approvers.find((a) => a.id === step.id) || {}).person;
+    show(form, `<h2>ขั้นที่ ${at}: บันทึกผลแทน${esc(step.name)}</h2>${list.length > 1 ? `<div class="seg" role="group" aria-label="หัวหน้างาน">${list.map((s, i) => `<button type="button" data-use="${i}" class="${s === step ? 'on' : ''}" aria-pressed="${s === step}">งาน${esc(SECTION[s.section])}</button>`).join('')}</div><p class="mut">บันทึกคนใดก่อนก็ได้ ต้องครบทั้งสองคนจึงเสนอขั้นต่อไป</p>` : ''}${person ? `<p>${esc(person)}</p>` : ''}${yesNo('result', 'อนุมัติ', 'ไม่อนุมัติ')}${reasonField('result')}${NOTE}<button class="btn main big wide">บันทึกผลและแจ้งผู้ขอ</button><p class="mut">บันทึกในชื่อของท่านว่าเป็นผู้บันทึกแทน</p>`);
+  };
+  form.onclick = (e) => { const b = e.target.closest('[data-use]'); if (b) { step = list[b.dataset.use]; draw(); } };
+  draw();
   watchWhy(form);
   form.onsubmit = (e) => {
     e.preventDefault();

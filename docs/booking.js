@@ -137,10 +137,10 @@ function bookingForm(box, host, preset = {}) {
     const checked = el.policy && el.policy.checked;
     const t = slot();
     const who = sections();
-    const steps = s.board ? s.board.steps : [];
+    const steps = groupSteps((s.board ? s.board.steps : []).filter((x) => !x.section || who.includes(x.section)));
     const list = [{ short: 'ส่งคำขอ', cls: 'now', text: 'เมื่อกดส่ง' }, { short: 'เจ้าหน้าที่', cls: 'todo', text: 'รอผล' }, ...steps.map((x) => ({ short: x.short, cls: 'todo', text: 'รอผล' }))];
     show(part('sum'), `<div class="stack"><dl>${[['ห้อง', room() ? room().name : '-'], ['วันที่', dayFull(t.date)], ['เวลา', span(t) + ' น.'], ['จำนวน', people() ? people() + ' คน' : '-'], ['อุปกรณ์', chosenItems().length + ' รายการ'], ['ไฟล์แนบ', s.files.length + (s.screenFile && el.screen.value ? 1 : 0) + ' ไฟล์']].map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl><hr><h3>ลำดับการอนุมัติ</h3>${stepsHtml(list)}<hr>
-      <h3>ส่งแจ้งเตือนถึง</h3><div class="row">${who.map((k) => tag(k, SECTION[k])).join('') || '<span class="mut">เลือกห้องก่อน</span>'}</div>${who.length > 1 ? '<p class="mut">ทั้งสองส่วนตรวจพร้อมกัน</p>' : ''}
+      <h3>งานที่เกี่ยวข้อง</h3><div class="row">${who.map((k) => tag(k, SECTION[k])).join('') || '<span class="mut">เลือกห้องก่อน</span>'}</div>${who.length > 1 ? '<p class="mut">หัวหน้างานทั้งสองส่วนต้องอนุมัติครบ จึงเสนอขั้นต่อไป</p>' : ''}
       ${host.proxy ? '' : `<label class="check"><input type="checkbox" name="policy" value="yes" ${checked ? 'checked' : ''} required><span>ข้าพเจ้ารับทราบและจะปฏิบัติตามระเบียบการใช้ห้องของโรงเรียน</span></label>`}<button class="btn main big wide">ส่งคำขอ</button><p class="mut">หลังส่งแล้วแก้ไขเองไม่ได้ หากข้อมูลผิดให้ติดต่อเจ้าหน้าที่</p></div>`);
   }
   function refresh() { drawRooms(); drawPlan(); drawItems(); drawSum(); }
@@ -234,7 +234,7 @@ function bookingForm(box, host, preset = {}) {
         items: chosenItems().map((i) => ({ id: i.id, qty: s.qty[i.id] })), screen: f.screen, screenAt: f.screen ? f.screenAt : '',
         screenFile: f.screen && s.screenFile ? await upload(s.screenFile.file) : null, files: await Promise.all(s.files.map(upload)), policy: f.policy === 'yes',
       });
-      return { title: 'ส่งคำขอเรียบร้อยแล้ว', text: 'เลขที่คำขอ ' + sent.no + (sent.mailed ? '\nแจ้ง' + sent.sections.join('และ') + 'แล้ว' : '\n' + MAIL_FAILED), label: 'ดูคำขอ', go: () => host.done(sent, f.email.trim()) };
+      return { title: 'ส่งคำขอเรียบร้อยแล้ว', text: 'เลขที่คำขอ ' + sent.no + (sent.mailed ? '\nแจ้งเจ้าหน้าที่แล้ว' : '\n' + MAIL_FAILED), label: 'ดูคำขอ', go: () => host.done(sent, f.email.trim()) };
     });
     if (!ok) loadDay(); // ห้องอาจเพิ่งถูกจอง ให้เห็นสถานะล่าสุด
   };

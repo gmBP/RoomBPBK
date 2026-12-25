@@ -27,15 +27,19 @@ const sign = (name, title, at, after = '') => `<div class="sg"><div class="ln"><
   <div>(${name ? esc(name) : '.'.repeat(44)})</div><div>${esc(title)}</div>${at ? `<div class="sm">${dateOf(at.slice(0, 10))}</div>` : ''}</div>`;
 const opinion = (title, choices, who) => `<div class="op"><b>${esc(title)}</b><div class="pick2">${choices}</div>${who}</div>`;
 
-/** ช่องแรก: ผลตรวจของเจ้าหน้าที่ ถ้ามีสองส่วนให้แสดงผลครบทั้งสองส่วน */
+/** ช่องแรก: เจ้าหน้าที่คนเดียวตรวจทั้งคำขอ */
 function staffBox(r) {
-  const parts = Object.keys(SECTION).filter((s) => r.sections[s]);
-  const main = r.sections[parts[0]] || {};
-  const choices = parts.map((s) => {
-    const x = r.sections[s];
-    return `<div>${parts.length > 1 ? `<span class="dept">${SECTION[s]}</span>` : ''}${tick(x.state === 'ok', 'ว่าง')}${tick(x.state === 'no', 'ไม่ว่าง')}${x.note ? `<div class="sm">${esc(x.note)}</div>` : ''}${s !== parts[0] && x.by ? `<span class="sm">โดย ${esc(x.by)}</span>` : ''}</div>`;
-  }).join('');
-  return opinion('ความเห็นเจ้าหน้าที่ผู้รับผิดชอบ', choices, sign(main.by, parts[0] === 'av' ? 'เจ้าหน้าที่โสตฯ' : 'เจ้าหน้าที่สำนักงานกลุ่มการบริหารทั่วไป', main.at));
+  const parts = Object.values(r.sections);
+  const no = parts.some((x) => x.state === 'no');
+  const all = (pick) => [...new Set(parts.map(pick).filter(Boolean))];
+  const notes = all((x) => x.note).map((x) => `<div class="sm">${esc(x)}</div>`).join('');
+  return opinion('ความเห็นเจ้าหน้าที่ผู้รับผิดชอบ', tick(!no && parts.every((x) => x.state === 'ok'), 'ว่าง') + tick(no, 'ไม่ว่าง') + notes,
+    sign(all((x) => x.person || x.by).join(' / '), 'เจ้าหน้าที่สำนักงานกลุ่มการบริหารทั่วไป', all((x) => x.at).sort().pop()));
+}
+/** ช่องต่อมาตามลำดับอนุมัติ หัวหน้างานสองส่วนอยู่ในช่องเดียวกัน */
+function stepBoxes(r) {
+  const box = (s) => stepBox(s, s === r.steps[r.steps.length - 1]);
+  return groupSteps(r.steps).map((s) => (s.parts ? `<div class="heads">${s.parts.map(box).join('')}</div>` : box(s))).join('');
 }
 function stepBox(s, last) {
   const [heading, title] = FULL_TITLE[s.name] || ['ความเห็น' + s.name, s.name];
@@ -68,7 +72,7 @@ function paper(r) {
     <p>ในการขอใช้อาคารสถานที่ครั้งนี้ ข้าพเจ้าสัญญาจะรับผิดชอบและปฏิบัติตามระเบียบ<span class="w">โรงเรียนบางพลีราษฎร์บำรุง</span> ว่าด้วยการใช้อาคารสถานที่ของสถานศึกษา พ.ศ. 2567 อย่างเคร่งครัด</p>
     <p>จึงเรียนมาเพื่อโปรดพิจารณา</p>
     ${sign(r.name, '', '', 'ผู้ขอใช้อาคารสถานที่')}
-    <div class="grid2 ops">${staffBox(r)}${r.steps.map((s, i) => stepBox(s, i === r.steps.length - 1)).join('')}</div>
+    <div class="grid2 ops">${staffBox(r)}${stepBoxes(r)}</div>
     <div class="foot"><div class="sm">${r.approved ? '' : `<b>${r.status.startsWith('รอ') ? 'พิมพ์ก่อนอนุมัติครบ ' : ''}(สถานะ: ${esc(r.status)})</b><br>`}${byStaff ? '' : 'หากต้องการเอกสารฉบับจริง ให้ติดต่องานอาคารสถานที่ กลุ่มบริหารทั่วไป'}</div>
       <div class="code"><span>รหัสบันทึกข้อความ<br><b>${esc(r.no)}</b><br><small>เจ้าหน้าที่สแกนเพื่อเปิดคำขอ</small></span><div class="qr">${qr(r.no)}</div></div></div>`;
 }

@@ -34,7 +34,7 @@ function staffFile_(token, no, which) { requireStaff_(token); return openFile_(f
 
 /** แนบหรือเปลี่ยนภาพป้ายหลังส่งคำขอ */
 function sendScreen_(no, key, file) { return saveScreen_(requestByKey_(no, key).no, file, null); }
-function staffScreen_(token, no, file) { return saveScreen_(String(no), file, requireStaff_(token, [ROLE.AV, ROLE.FULL])); }
+function staffScreen_(token, no, file) { return saveScreen_(String(no), file, requireStaff_(token, [ROLE.BUILDING, ROLE.AV, ROLE.FULL])); }
 
 function saveScreen_(no, file, me) {
   const saved = storeFiles_([file], true);
@@ -53,5 +53,5 @@ function saveScreen_(no, file, me) {
     saved.forEach((f) => f.file.setTrashed(true));
     throw e;
   }
-  return { mailed: me ? true : mailSection_('av', r, 'ภาพป้ายขึ้นจอ', 'ผู้ขอแนบหรือเปลี่ยนภาพป้ายขึ้นจอแล้ว') };
+  return { mailed: me ? true : mailStaff_(r, 'ภาพป้ายขึ้นจอ', 'ผู้ขอแนบหรือเปลี่ยนภาพป้ายขึ้นจอแล้ว') };
 }

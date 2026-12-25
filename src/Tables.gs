@@ -72,8 +72,8 @@ function staffSavePhoto_(token, roomId, slot, data) {
 function staffSaveItem_(token, input) {
   const x = input.item;
   oneOf_(x.section, Object.keys(SECTION), 'ส่วนที่ดูแล');
-  const me = requireStaff_(token, [SECTION[x.section], ROLE.FULL]);
   const av = x.section === 'av';
+  const me = requireStaff_(token, av ? [ROLE.AV].concat(CHECKERS) : CHECKERS);
   const item = {
     section: x.section, name: text_(x.name, 'ชื่ออุปกรณ์', 60, true), category: text_(x.category, 'หมวด', 40, true), unit: text_(x.unit, 'หน่วยนับ', 20, true),
     total: av ? 0 : whole_(x.total, 'จำนวนทั้งหมด', 0, 9999), broken: av ? 0 : whole_(x.broken, 'จำนวนที่ซ่อมหรือชำรุด', 0, 9999),
@@ -105,7 +105,7 @@ function staffSaveItem_(token, input) {
     log_('-', me.email, before ? 'แก้ไขอุปกรณ์' : 'เพิ่มอุปกรณ์', item.name + ' ใช้ได้ ' + now.usable + ' จาก ' + now.total + ' ' + item.unit);
   });
   if (now.usable <= now.lowAt && now.lowAt > 0 && !wasLow) {
-    send_(sectionEmails_(item.section), 'อุปกรณ์เหลือน้อย: ' + item.name, item.name + 'พร้อมใช้เหลือ ' + now.usable + ' ' + item.unit,
+    send_(staffEmails_([item.section]), 'อุปกรณ์เหลือน้อย: ' + item.name, item.name + 'พร้อมใช้เหลือ ' + now.usable + ' ' + item.unit,
       [['ทั้งหมด', now.total], ['ซ่อมหรือชำรุด', now.broken], ['แจ้งเตือนเมื่อเหลือ', now.lowAt]], '', 'ตั้งจำนวนที่ให้แจ้งเตือนได้ที่ ' + SITE_URL + 'staff.html');
   }
   return { id: item.id };
@@ -143,12 +143,18 @@ function staffSaveStaff_(token, input) {
   });
 }
 
-/** input = { announcement, recorders, approvers } ลำดับใน approvers คือลำดับการอนุมัติ มีผลกับคำขอใหม่เท่านั้น */
+/** input = { announcement, recorders, checker, approvers } ลำดับใน approvers คือลำดับการอนุมัติ มีผลกับคำขอใหม่เท่านั้น */
 function staffSaveSettings_(token, input) {
   const me = requireStaff_(token, [ROLE.FULL]);
   const next = { announcement: text_(input.announcement, 'ประกาศ', 300), recorders: oneOf_(input.recorders, RECORDERS, 'ผู้บันทึกผล') };
+  // หน้าเว็บที่เปิดค้างไว้ก่อนมีช่องนี้ไม่ได้ส่งมา ให้ใช้ค่าเดิม
+  next.checker = text_(input.checker === undefined ? checker_().name : input.checker, 'ชื่อเจ้าหน้าที่', 100);
   if (!Array.isArray(input.approvers) || input.approvers.length > 8) throw userError_('ขั้นอนุมัติมีได้ไม่เกิน 8 ขั้น');
-  const rows = input.approvers.map((x) => ({
+  // หัวหน้างานสองส่วนมีเสมอ ลบไม่ได้ แต่ปิดได้
+  const heads = approvers_().filter((x) => x.section);
+  const isHead = (x) => heads.some((h) => h.id === x.id);
+  const list = heads.map((h) => input.approvers.find((x) => x.id === h.id) || h).concat(input.approvers.filter((x) => !isHead(x)));
+  const rows = list.map((x) => ({
     id: String(x.id || ''), name: text_(x.name, 'ชื่อขั้นอนุมัติ', 60, true), short: text_(x.short, 'ชื่อย่อ', 16, true),
     person: text_(x.person, 'ชื่อผู้อนุมัติ', 100), email: x.email ? checkEmail_(x.email) : '', active: inUse_(x.active),
   }));
@@ -157,7 +163,7 @@ function staffSaveSettings_(token, input) {
     // รหัสเดิมต้องคงอยู่ เพราะคำขอที่ค้างอ้างถึงขั้นด้วยรหัส และรหัสที่ลบแล้วต้องไม่ถูกใช้ซ้ำ
     const used = before.concat(read_('requests').reduce((all, r) => all.concat(r.steps), []));
     let last = used.reduce((max, x) => Math.max(max, Number(x.id.slice(1)) || 0), 0);
-    rows.forEach((x) => { if (!before.some((b) => b.id === x.id)) x.id = 'S' + String(++last).padStart(2, '0'); });
+    rows.forEach((x) => { if (!isHead(x) && !before.some((b) => b.id === x.id)) x.id = 'S' + String(++last).padStart(2, '0'); });
     if (new Set(rows.map((x) => x.id)).size !== rows.length) throw userError_('ขั้นอนุมัติซ้ำกัน');
     replace_('approvers', rows);
     replace_('settings', Object.keys(next).map((key) => ({ key: key, value: next[key] })));

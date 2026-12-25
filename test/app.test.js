@@ -25,9 +25,9 @@ function school(opts) {
   app.get = (no) => app.run('staffLoad', app.full).requests.find((r) => r.no === no);
   app.check = (token, no, input) => app.run('staffCheck', token, no, { updatedAt: app.get(no).updatedAt, ...input });
   app.decide = (token, no, input) => app.run('staffDecide', token, no, { updatedAt: app.get(no).updatedAt, stepId: (app.get(no).steps.find((s) => s.state === 'wait') || {}).id, ok: true, ...input });
+  app.pass = (token, no) => app.check(token, no, Object.keys(app.get(no).sections).reduce((o, k) => ({ ...o, [k]: { ok: true } }), {}));
   app.approve = (no) => {
-    const parts = Object.keys(app.get(no).sections).reduce((o, k) => ({ ...o, [k]: { ok: true } }), {});
-    app.check(app.full, no, parts);
+    app.pass(app.full, no);
     while (app.get(no).status === 'รออนุมัติ') app.decide(app.full, no);
   };
   app.to = () => app.mail.map((m) => m.to);
@@ -77,43 +77,108 @@ test('อุปกรณ์นับรวมทุกคำขอในเว�
   send(app, { roomId: 'R03', startTime: '13:00', endTime: '14:00', items: [{ id: 'V01', qty: 5 }] });
 });
 
-test('แจ้งเฉพาะส่วนที่เกี่ยวข้อง', () => {
+test('แจ้งเจ้าหน้าที่ทุกคำขอ และแจ้งผู้ดูแลโสตฯ เฉพาะคำขอที่ใช้งานโสตฯ', () => {
   const app = school();
   send(app);
   assert.deepEqual(app.to(), [ME, OWNER + ',' + BUILDING]);
   app.mail.length = 0;
   send(app, { roomId: 'R03', items: PROJECTOR });
-  assert.deepEqual(app.to(), [ME, OWNER + ',' + BUILDING, OWNER + ',' + AV]);
-  app.mail.length = 0;
-  send(app, { roomId: 'R05' });
-  assert.deepEqual(app.to(), [ME, OWNER + ',' + AV], 'ห้องโสตฯ ที่ไม่ใช้ของอาคารสถานที่');
+  assert.deepEqual(app.to(), [ME, [OWNER, BUILDING, AV].join()]);
 });
 
-test('ต้องผ่านครบทั้งสองส่วนก่อนไปหัวหน้างาน แล้วเดินครบทุกขั้น', () => {
+const HEADS = { building: 'head1@bp-school.ac.th', av: 'head2@bp-school.ac.th' };
+/** ใส่อีเมลหัวหน้างานสองคนและรองผู้อำนวยการ */
+function withHeads(app) {
+  const { recorders, approvers } = app.run('staffLoad', app.full);
+  app.run('staffSaveSettings', app.full, { announcement: '', recorders, approvers: approvers.map((x) => ({ ...x, person: x.name + ' ก', email: HEADS[x.section] || 'deputy@bp-school.ac.th' })) });
+}
+const ids = (app, no) => app.get(no).steps.map((s) => s.id);
+
+test('คำขอไปเฉพาะหัวหน้างานที่เกี่ยวข้อง', () => {
   const app = school();
+  withHeads(app);
+  const only = send(app).no;
+  assert.deepEqual(ids(app, only), ['S01', 'S02', 'S03']);
+  const av = send(app, { roomId: 'R05' }).no;
+  assert.deepEqual(ids(app, av), ['AV', 'S02', 'S03'], 'ห้องโสตฯ ที่ไม่ใช้ของอาคารสถานที่');
+  app.mail.length = 0;
+  assert.equal(app.pass(app.building, av).status, 'รอหัวหน้างานโสตฯ');
+  assert.deepEqual(app.to(), [HEADS.av, ME]);
+});
+
+test('ใช้ทั้งสองงาน: เจ้าหน้าที่คนเดียวตรวจครั้งเดียว แล้วหัวหน้างานต้องอนุมัติครบทั้งคู่ก่อนไปรองผู้อำนวยการ', () => {
+  const app = school();
+  withHeads(app);
   const { no } = send(app, { items: PROJECTOR });
   assert.throws(() => app.decide(app.full, no), /ไม่ได้อยู่ในขั้น/);
+  assert.throws(() => app.check(app.building, no, { building: { ok: true } }), /ผลของโสตฯ/);
   app.mail.length = 0;
-  assert.equal(app.check(app.building, no, { building: { ok: true }, note: 'ห้องว่าง' }).status, 'รอโสตฯ');
-  assert.deepEqual(app.to(), [OWNER + ',' + AV], 'บอกส่วนที่ยังไม่ตรวจ');
-  assert.throws(() => app.check(app.building, no, { building: { ok: true } }), /บันทึกผลไปแล้ว/);
-  assert.equal(app.check(app.av, no, { av: { ok: true } }).status, 'รอหัวหน้างานอาคารสถานที่');
-  assert.equal(app.decide(app.building, no).status, 'รอรองผู้อำนวยการ');
+  assert.equal(app.pass(app.building, no).status, 'รอหัวหน้างานอาคารสถานที่และหัวหน้างานโสตฯ');
+  assert.deepEqual(app.to(), [HEADS.building, HEADS.av, ME]);
+  assert.throws(() => app.pass(app.building, no), /ไม่ได้อยู่ในขั้น|เลือกผล/);
+  assert.throws(() => app.decide(app.building, no, { stepId: 'S02' }), /ไม่ได้อยู่ในขั้น/);
+  app.mail.length = 0;
+  assert.equal(app.decide(app.building, no, { stepId: 'AV' }).status, 'รอหัวหน้างานอาคารสถานที่', 'ใครก่อนก็ได้');
+  assert.deepEqual(app.to(), [ME], 'ไม่แจ้งหัวหน้าอีกคนซ้ำ');
+  app.now += 60000;
+  assert.equal(app.decide(app.building, no, { stepId: 'S01' }).status, 'รอรองผู้อำนวยการ');
   assert.equal(app.decide(app.building, no).status, 'รอผู้อำนวยการ');
   app.mail.length = 0;
   assert.equal(app.decide(app.building, no).status, 'อนุมัติแล้ว');
   assert.match(app.mail.find((m) => m.to === ME).htmlBody, /doc\.html#no=/);
-  assert.equal(app.mail.length, 3, 'ผู้ขอและทั้งสองส่วน');
+  assert.equal(app.mail.length, 2, 'ผู้ขอและเจ้าหน้าที่');
 });
 
-test('เจ้าหน้าที่ส่วนเดียวตรวจแทนอีกส่วนไม่ได้ ผู้มีสิทธิ์เต็มตรวจทั้งสองส่วนพร้อมกันได้และมีบันทึกว่าทำแทน', () => {
+test('หัวหน้างานคนเดียวไม่อนุมัติ คำขอหยุด และย้อนผลได้ทีละคนตามลำดับที่บันทึกจริง', () => {
+  const app = school();
+  const { no } = send(app, { items: [{ id: 'V01', qty: 2 }] });
+  app.pass(app.full, no);
+  app.decide(app.full, no, { stepId: 'AV' });
+  app.now += 60000;
+  app.decide(app.full, no, { stepId: 'S01', ok: false, reason: 'ไม่เหมาะสม' });
+  assert.equal(app.get(no).status, 'ไม่อนุมัติ');
+  const undo = () => app.run('staffUndo', app.full, no, app.get(no).updatedAt).status;
+  assert.equal(undo(), 'รอหัวหน้างานอาคารสถานที่');
+  assert.equal(undo(), 'รอหัวหน้างานอาคารสถานที่และหัวหน้างานโสตฯ');
+  assert.equal(undo(), 'รอเจ้าหน้าที่ตรวจ');
+  assert.deepEqual(Object.values(app.get(no).sections).map((x) => x.state), ['wait', 'wait']);
+});
+
+test('ผู้ดูแลโสตฯ และผู้บริหารตรวจคำขอไม่ได้', () => {
   const app = school();
   const { no } = send(app, { items: PROJECTOR });
-  assert.throws(() => app.check(app.building, no, { av: { ok: true } }), /แทนโสตฯไม่ได้/);
-  assert.throws(() => app.check(app.av, no, { building: { ok: true }, av: { ok: true } }), /แทนอาคารสถานที่ไม่ได้/);
-  assert.throws(() => app.run('staffCheck', app.exec, no, {}), /ดูได้อย่างเดียว/);
-  assert.equal(app.check(app.full, no, { building: { ok: true }, av: { ok: true } }).status, 'รอหัวหน้างานอาคารสถานที่');
-  assert.deepEqual([app.get(no).sections.building.proxy, app.get(no).sections.av.by], [true, 'กมล']);
+  assert.throws(() => app.pass(app.av, no), /เฉพาะเจ้าหน้าที่ผู้ตรวจ/);
+  assert.throws(() => app.pass(app.exec, no), /ดูได้อย่างเดียว/);
+});
+
+test('คำขอที่ค้างจากลำดับเดิมเดินต่อได้จนจบ', () => {
+  const app = school();
+  const old = (r) => { r.steps = r.steps.filter((s) => s.id !== 'AV').map(({ section, ...s }) => s); };
+  const write = (no, change) => {
+    const { rows } = app.sheet('คำขอ');
+    const col = (name) => rows[0].findIndex((h) => String(h) === name);
+    const row = rows.find((x) => String(x[0]) === no);
+    const r = { steps: JSON.parse(row[col('ผลอนุมัติ')]), sections: JSON.parse(row[col('ผลตรวจของเจ้าหน้าที่')]) };
+    change(r);
+    row[col('ผลอนุมัติ')] = JSON.stringify(r.steps);
+    row[col('ผลตรวจของเจ้าหน้าที่')] = JSON.stringify(r.sections);
+  };
+  // อาคารสถานที่ตรวจไปแล้ว เหลือโสตฯ
+  const half = send(app, { items: PROJECTOR }).no;
+  write(half, (r) => { old(r); r.sections.building = { state: 'ok', at: '2026-12-24 09:00:00', by: 'อาคาร' }; });
+  assert.equal(app.check(app.building, half, { av: { ok: true } }).status, 'รอหัวหน้างานอาคารสถานที่');
+  assert.equal(app.get(half).sections.building.by, 'อาคาร');
+  while (app.get(half).status === 'รออนุมัติ') app.decide(app.full, half);
+  assert.deepEqual([app.get(half).status, ids(app, half)], ['อนุมัติแล้ว', ['S01', 'S02', 'S03']]);
+});
+
+test('ชีตเดิมที่ยังไม่มีหัวหน้างานโสตฯ ได้ขั้นนี้เอง และชื่อเดิมไม่หาย', () => {
+  const app = school();
+  withHeads(app);
+  const { rows } = app.sheet('ขั้นอนุมัติ');
+  rows.splice(rows.findIndex((x) => x[0] === 'AV'), 1);
+  assert.deepEqual(app.run('staffLoad', app.full).approvers.map((x) => [x.id, x.person]), [['S01', 'หัวหน้างานอาคารสถานที่ ก'], ['AV', ''], ['S02', 'รองผู้อำนวยการ ก'], ['S03', 'ผู้อำนวยการ ก']]);
+  assert.deepEqual(ids(app, send(app, { items: PROJECTOR }).no), ['S01', 'AV', 'S02', 'S03']);
 });
 
 test('โสตฯ บันทึกผลแทนผู้อนุมัติไม่ได้ และตั้งให้เหลือเฉพาะสิทธิ์เต็มได้', () => {
@@ -130,12 +195,13 @@ test('โสตฯ บันทึกผลแทนผู้อนุมัต�
 test('จัดให้ไม่ได้ต้องมีเหตุผล หยุดที่ขั้นนั้น และห้องกลับมาว่างทันที', () => {
   const app = school();
   const { no } = send(app, { items: PROJECTOR });
-  assert.throws(() => app.check(app.av, no, { av: { ok: false } }), /เหตุผล/);
+  const no_ = { ok: false, reason: 'อุปกรณ์ไม่พอ' };
+  assert.throws(() => app.check(app.building, no, { building: { ok: false }, av: { ok: false } }), /เหตุผล/);
   app.mail.length = 0;
-  app.check(app.av, no, { av: { ok: false, reason: 'อุปกรณ์ไม่พอ' }, note: 'ส่งซ่อม' });
+  app.check(app.building, no, { building: no_, av: no_, note: 'ส่งซ่อม' });
   assert.equal(app.get(no).status, 'ไม่อนุมัติ');
   assert.equal(app.get(no).reason, 'อุปกรณ์ไม่พอ: ส่งซ่อม');
-  assert.deepEqual(app.to(), [ME, OWNER + ',' + BUILDING], 'ผู้ขอและอีกส่วน');
+  assert.deepEqual(app.to(), [ME, [OWNER, BUILDING, AV].join()], 'ผู้ขอและเจ้าหน้าที่');
   send(app, { items: PROJECTOR });
 });
 
@@ -156,13 +222,13 @@ test('ย้อนผลที่บันทึกผิดได้ แต่�
 test('จัดอุปกรณ์ได้บางส่วน ส่วนที่ไม่ได้ใช้กลับไปว่าง', () => {
   const app = school();
   const { no } = send(app, { items: [{ id: 'V01', qty: 4 }] });
-  assert.throws(() => app.check(app.av, no, { av: { ok: true, given: { V01: 5 } } }), /0-4/);
-  app.check(app.av, no, { av: { ok: true, given: { V01: 2 } } });
+  assert.throws(() => app.check(app.building, no, { building: { ok: true }, av: { ok: true, given: { V01: 5 } } }), /0-4/);
+  app.check(app.building, no, { building: { ok: true }, av: { ok: true, given: { V01: 2 } } });
   assert.equal(app.get(no).items[0].given, 2);
   send(app, { roomId: 'R03', items: [{ id: 'V01', qty: 3 }] });
 });
 
-test('ย้ายห้องตอนตรวจ: ห้องใหม่ต้องว่าง ผังเดิมถูกล้าง และห้องของโสตฯ ต้องให้โสตฯ ตรวจด้วย', () => {
+test('ย้ายห้องตอนตรวจ: ห้องใหม่ต้องว่าง ผังเดิมถูกล้าง และห้องของโสตฯ ต้องให้หัวหน้างานโสตฯ อนุมัติด้วย', () => {
   const app = school();
   const layout = { roomId: 'R01', c: 24, r: 16, sw: 8, sh: 1, len: 3, per: 3, seats: 6, tables: 1, rounds: 0, items: [['tb', 3, 4, 0, 2, 1]] };
   const { no } = send(app, { layout });
@@ -170,7 +236,8 @@ test('ย้ายห้องตอนตรวจ: ห้องใหม่ต
   send(app, { roomId: 'R04' });
   assert.throws(() => app.check(app.building, no, { building: { ok: true, roomId: 'R04' } }), /มีผู้จองแล้ว/);
   assert.throws(() => app.check(app.building, no, { building: { ok: true, roomId: 'R02' } }), /เกินความจุ/);
-  assert.equal(app.check(app.building, no, { building: { ok: true, roomId: 'R05' } }).status, 'รอโสตฯ');
+  assert.equal(app.check(app.building, no, { building: { ok: true, roomId: 'R05' } }).status, 'รอหัวหน้างานอาคารสถานที่และหัวหน้างานโสตฯ');
+  assert.deepEqual(ids(app, no), ['S01', 'AV', 'S02', 'S03']);
   assert.equal(app.get(no).layout, null);
 });
 
@@ -229,7 +296,7 @@ test('โสตฯ จัดการรายชิ้น ชำรุดแล
   const load = () => { const d = app.run('staffLoad', app.av); return { item: d.items.find((i) => i.id === 'V01'), units: d.units.filter((u) => u.itemId === 'V01') }; };
   const { item, units } = load();
   assert.equal(item.usable, 5);
-  assert.throws(() => app.run('staffSaveItem', app.building, { item, seen: item, units }), /เฉพาะโสตฯ/);
+  assert.throws(() => app.run('staffSaveItem', app.exec, { item, seen: item, units }), /อย่างเดียว/);
   const broken = units.map((u, i) => (i < 4 ? { ...u, state: 'ชำรุด', note: 'ภาพสั่น' } : u));
   app.run('staffSaveItem', app.av, { item, seen: item, units: broken });
   assert.deepEqual([load().item.usable, load().item.broken], [1, 4]);
@@ -244,7 +311,8 @@ test('ลำดับอนุมัติแก้ได้ คำขอเด�
   const { no } = send(app);
   const s = app.run('staffLoad', app.full);
   const save = (approvers) => app.run('staffSaveSettings', app.full, { announcement: 'ปิดเทอม', recorders: s.recorders, approvers });
-  save([{ ...s.approvers[2], person: 'ผอ. สมชาย', email: EXEC }]);
+  const off = s.approvers.filter((x) => x.section).map((x) => ({ ...x, active: 'ปิด' }));
+  save([...off, { ...s.approvers.at(-1), person: 'ผอ. สมชาย', email: EXEC }]);
   assert.equal(app.get(no).steps.length, 3);
   const next = send(app, { roomId: 'R03' });
   assert.deepEqual(app.get(next.no).steps.map((x) => x.short), ['ผอ.']);
@@ -254,7 +322,8 @@ test('ลำดับอนุมัติแก้ได้ คำขอเด�
   assert.equal(app.get(next.no).steps[0].person, 'ผอ. สมชาย');
   assert.equal(app.run('getBoard', '2026-12-24', '2026-12-31').announcement, 'ปิดเทอม');
   save([{ name: 'หัวหน้าใหม่', short: 'หน.', active: 'ใช้' }]);
-  assert.equal(app.run('staffLoad', app.full).approvers[0].id, 'S04', 'รหัสขั้นที่ลบแล้วไม่ถูกใช้ซ้ำ');
+  assert.deepEqual(app.run('staffLoad', app.full).approvers.map((x) => x.active), ['ปิด', 'ปิด', 'ใช้'], 'หัวหน้างานลบไม่ได้และยังปิดอยู่');
+  assert.equal(app.run('staffLoad', app.full).approvers[2].id, 'S04', 'รหัสขั้นที่ลบแล้วไม่ถูกใช้ซ้ำ');
   save([]);
   const last = send(app, { roomId: 'R04' });
   app.check(app.building, last.no, { building: { ok: true } });
@@ -281,12 +350,27 @@ test('ไฟล์และเอกสารเปิดได้เฉพา�
   assert.throws(() => app.run('sendScreen', sent.no, sent.key, { name: 'a.pdf', data: 'JVBERi0xLjQ=' }), /JPG หรือ PNG/);
   app.mail.length = 0;
   app.run('sendScreen', sent.no, sent.key, { name: 'ป้าย.png', data: PNG });
-  assert.deepEqual(app.to(), [OWNER + ',' + AV]);
+  assert.deepEqual(app.to(), [[OWNER, BUILDING, AV].join()]);
   assert.equal(app.run('staffFile', app.av, sent.no, 'screen').data, PNG);
   assert.equal(app.run('getDocument', sent.no, sent.key).phone, '081 000 0000');
   const { approvers, announcement, recorders } = app.run('staffLoad', app.full);
   app.run('staffSaveSettings', app.full, { announcement, recorders, approvers: approvers.map((x, i) => ({ ...x, person: 'ผู้อนุมัติ ' + (i + 1) })) });
-  assert.deepEqual(app.run('getDocument', sent.no, sent.key).steps.map((s) => [s.person, s.state]), [['ผู้อนุมัติ 1', 'wait'], ['ผู้อนุมัติ 2', 'wait'], ['ผู้อนุมัติ 3', 'wait']], 'ขั้นที่รอมีชื่อผู้อนุมัติไว้พิมพ์');
+  assert.deepEqual(app.run('getDocument', sent.no, sent.key).steps.map((s) => [s.person, s.state]), [1, 2, 3, 4].map((n) => ['ผู้อนุมัติ ' + n, 'wait']), 'ขั้นที่รอมีชื่อผู้อนุมัติไว้พิมพ์');
+});
+
+test('ขั้นที่ 2 มีชื่อเจ้าหน้าที่คนเดียว และจำชื่อไว้เมื่อบันทึกผล', () => {
+  const app = school();
+  const { no, key } = send(app, { screen: 'จอ LED', screenAt: 'ก่อนเริ่มงาน 30 นาที' });
+  const people = () => Object.values(app.run('getDocument', no, key).sections).map((x) => x.person);
+  const { approvers, recorders } = app.run('staffLoad', app.full);
+  assert.deepEqual(people(), ['อาคาร', 'อาคาร'], 'ไม่ได้ตั้งชื่อ ใช้เจ้าหน้าที่คนแรก');
+  const save = (x) => app.run('staffSaveSettings', app.full, { announcement: '', recorders, approvers, ...x });
+  save({ checker: 'เจ้าหน้าที่ ก' });
+  save({});
+  assert.deepEqual(people(), ['เจ้าหน้าที่ ก', 'เจ้าหน้าที่ ก'], 'หน้าเว็บรุ่นเก่าบันทึกแล้วชื่อไม่หาย');
+  app.pass(app.building, no);
+  save({ checker: 'คนใหม่' });
+  assert.deepEqual(people(), ['เจ้าหน้าที่ ก', 'เจ้าหน้าที่ ก']);
 });
 
 test('ผู้บริหารดูได้อย่างเดียว ไม่ได้รหัสเอกสารหรือรายชื่อเจ้าหน้าที่', () => {
@@ -362,11 +446,12 @@ test('เตรียมงานแล้วบันทึกได้เฉ�
   assert.throws(() => app.run('staffReady', app.building, no, 'building', true), /ยังไม่ถึง/);
   app.approve(no);
   app.run('staffReady', app.building, no, 'building', true);
-  assert.throws(() => app.run('staffReady', app.building, no, 'av', true), /ไม่ได้/);
+  assert.throws(() => app.run('staffReady', app.av, no, 'building', true), /ไม่ได้/);
+  app.run('staffReady', app.av, no, 'av', true);
   assert.ok(app.get(no).sections.building.ready);
   app.mail.length = 0;
   app.context.remindTomorrow();
-  assert.deepEqual(app.to(), [OWNER + ',' + BUILDING, OWNER + ',' + AV, ME]);
+  assert.deepEqual(app.to(), [OWNER + ',' + BUILDING, AV, ME]);
   assert.match(app.mail[1].body, /โปรเจกเตอร์ 1/);
 });
 

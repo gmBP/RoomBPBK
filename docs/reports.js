@@ -44,7 +44,7 @@ const table = (heads, rows, foot) => `<div class="scroll"><table class="nums"><t
 
 function drawReports() {
   const box = $('#reports');
-  const kinds = isAv() ? ['av'] : S.can.building && !S.can.manage ? ['rooms'] : ['rooms', 'av'];
+  const kinds = isAv() ? ['av'] : !S.can.av && !isViewer() ? ['rooms'] : ['rooms', 'av'];
   if (!kinds.includes(REPORT.kind)) REPORT.kind = kinds[0];
   const av = REPORT.kind === 'av';
   if (!REPORT.period) REPORT.period = today().slice(0, 7);
@@ -111,7 +111,7 @@ function drawExec() {
   const rate = S.rooms.map((r) => [r.name, percent(usedDays(rows, r.id), days)]);
   const waiting = waitingList();
   // เวลาตั้งแต่ส่งคำขอจนผู้อนุมัติคนสุดท้ายเห็นชอบ
-  const took = rows.filter((r) => result(r) === 'ok' && r.steps.length).map((r) => (new Date(r.steps[r.steps.length - 1].at.replace(' ', 'T')) - new Date(r.createdAt.replace(' ', 'T'))) / 86400000);
+  const took = rows.filter((r) => result(r) === 'ok' && r.steps.length).map((r) => (new Date(r.steps.map((s) => s.at).sort().pop().replace(' ', 'T')) - new Date(r.createdAt.replace(' ', 'T'))) / 86400000);
   const board = busyBoard(today());
   show('#heroTitle', 'ภาพรวมการใช้ห้อง<br>' + monthName(month));
   $('#heroText').textContent = 'หน้านี้ดูอย่างเดียว ข้อมูล ' + stamp(S.now);

@@ -26,7 +26,7 @@ function seedSample(app, ownerToken) {
     people: 25, setup: 'ใช้ตามที่ห้องจัดไว้', layout: null, items: [], screen: '', files: [], policy: true, ...more,
   });
   const find = (no) => load().requests.find((r) => r.no === no);
-  /** เดินคำขอไปถึงขั้นที่ level: 1 = เจ้าหน้าที่ตรวจแล้ว, 2-4 = ผ่านผู้อนุมัติ level-1 คน */
+  /** เดินคำขอไปถึงขั้นที่ level: 1 = เจ้าหน้าที่ตรวจแล้ว, 2 = หัวหน้างานครบ, 3 = รองผู้อำนวยการ, 4 = ผู้อำนวยการ */
   const advance = (no, level) => {
     const sent = app.now;
     const later = () => { app.now += 4 * 3600000; };
@@ -34,7 +34,8 @@ function seedSample(app, ownerToken) {
     later();
     const parts = Object.fromEntries(Object.keys(r.sections).map((k) => [k, { ok: true, owner: k === 'av' ? 'โสตฯ ตัวอย่าง' : 'อาคาร ตัวอย่าง' }]));
     run('staffCheck', ownerToken, no, { updatedAt: r.updatedAt, ...parts });
-    for (let i = 1; i < level; i++) { r = find(no); later(); run('staffDecide', ownerToken, no, { updatedAt: r.updatedAt, stepId: r.steps.find((s) => s.state === 'wait').id, ok: true }); }
+    const passed = () => { r = find(no); return r.steps.every((s) => !s.section || s.state === 'ok') ? 2 + r.steps.filter((s) => !s.section && s.state === 'ok').length : 1; };
+    while (passed() < level) { later(); run('staffDecide', ownerToken, no, { updatedAt: r.updatedAt, stepId: r.steps.find((s) => s.state === 'wait').id, ok: true }); }
     app.now = sent;
   };
   const mic = { id: 'V02', qty: 2 };
@@ -76,7 +77,8 @@ function seedSample(app, ownerToken) {
   const item = data.items.find((i) => i.id === 'V01');
   run('staffSaveItem', ownerToken, { item, seen: item, units: data.units.filter((u) => u.itemId === 'V01').map((u, i) => (i === 4 ? { ...u, state: 'ส่งซ่อม', note: 'ภาพเป็นเส้น' } : u)) });
   const { recorders, approvers } = load();
-  run('staffSaveSettings', ownerToken, { announcement: 'ห้องคอมพิวเตอร์ 1 ปิดปรับปรุง ช่วงนี้ใช้ห้องโสตทัศนศึกษาแทนได้', recorders, approvers });
+  run('staffSaveSettings', ownerToken, { announcement: 'ห้องคอมพิวเตอร์ 1 ปิดปรับปรุง ช่วงนี้ใช้ห้องโสตทัศนศึกษาแทนได้', recorders, checker: 'นางสาวสุดา ตัวอย่าง',
+    approvers: approvers.map((x, i) => ({ ...x, person: ['นายสมศักดิ์ ตัวอย่าง', 'นายวิทยา ตัวอย่าง', 'นางสาวสมหญิง ตัวอย่าง', 'นายสมชาย ตัวอย่าง'][i] || '' })) });
   app.now = null;
 }
 

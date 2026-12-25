@@ -4,13 +4,17 @@ const isOver = (r) => r.date + ' ' + r.endTime <= thaiNow();
 const isLive = (r) => ['รอเจ้าหน้าที่', 'รออนุมัติ', 'อนุมัติแล้ว'].includes(r.status);
 const isWaiting = (r) => r.status === 'รอเจ้าหน้าที่' || r.status === 'รออนุมัติ';
 const waitingSections = (r) => Object.keys(SECTION).filter((k) => r.sections[k] && r.sections[k].state === 'wait');
-const nextStep = (r) => r.steps.find((s) => s.state === 'wait');
+/** ขั้นที่รออยู่ตอนนี้ หัวหน้างานสองส่วนรอพร้อมกันได้ */
+function waitingSteps(r) {
+  const first = r.steps.find((s) => s.state === 'wait');
+  return first && first.section ? r.steps.filter((s) => s.section && s.state === 'wait') : first ? [first] : [];
+}
 const quantity = (i) => (i.given === undefined ? i.qty : i.given);
 
 /** { kind, text } สีและข้อความของสถานะ บอกด้วยว่ารอใคร */
 function statusOf(r) {
-  if (r.status === 'รอเจ้าหน้าที่') { const w = waitingSections(r); return { kind: 'wait', text: w.length > 1 ? 'รอ 2 ส่วน' : 'รอ' + SECTION[w[0]] }; }
-  if (r.status === 'รออนุมัติ') return { kind: 'wait', text: 'รอ' + nextStep(r).name };
+  if (r.status === 'รอเจ้าหน้าที่') return { kind: 'wait', text: 'รอเจ้าหน้าที่ตรวจ' };
+  if (r.status === 'รออนุมัติ') { const w = waitingSteps(r); return { kind: 'wait', text: w.length > 1 ? 'รอหัวหน้างาน 2 ส่วน' : 'รอ' + w[0].name }; }
   if (r.status === 'อนุมัติแล้ว') return isOver(r) ? { kind: 'off', text: 'เสร็จสิ้น', done: true } : { kind: 'ok', text: 'อนุมัติแล้ว' };
   return { kind: 'no', text: r.status };
 }
@@ -22,7 +26,7 @@ function stepsOf(r) {
   const last = checks.map((s) => s.at || '').sort().pop();
   const all = [{ short: 'ส่งคำขอ', name: 'ส่งคำขอ', state: 'ok', at: r.createdAt },
     { short: 'เจ้าหน้าที่', name: 'เจ้าหน้าที่ตรวจสอบ', state: checks.some((s) => s.state === 'no') ? 'no' : checks.some((s) => s.state === 'wait') ? 'wait' : 'ok', at: last },
-    ...r.steps];
+    ...groupSteps(r.steps)];
   let stopped = r.status === 'ยกเลิก';
   let waiting = false;
   return all.map((s, i) => {
@@ -35,20 +39,39 @@ function stepsOf(r) {
   });
 }
 const stepsHtml = (list) => `<ol class="steps">${list.map((s, i) => `<li class="${s.cls}${s.cls === 'done' || s.cls === 'now' && i ? ' reach' : ''}"><span class="dot">${i + 1}</span>${esc(s.short)}<em>${esc(s.text)}</em>${s.at ? `<small>${dayShort(s.at.slice(0, 10))}</small>` : ''}</li>`).join('')}</ol>`;
-const sectionTags = (r) => Object.keys(SECTION).filter((k) => r.sections[k])
-  .map((k) => tag(k, SECTION[k] + ' · ' + { wait: isLive(r) ? 'กำลังตรวจ' : 'ไม่ได้ตรวจ', ok: 'ผ่านแล้ว', no: 'จัดให้ไม่ได้' }[r.sections[k].state])).join(' ');
+const headText = (r, s) => ({ wait: !isLive(r) ? 'ไม่ได้พิจารณา' : r.status === 'รออนุมัติ' ? 'กำลังรอ' : 'ยังไม่ถึง', ok: 'อนุมัติแล้ว', no: 'ไม่อนุมัติ' }[s.state]);
+/** งานที่คำขอใช้ เมื่อถึงขั้นหัวหน้างานสองส่วนบอกผลของแต่ละคนแทน */
+function sectionTags(r) {
+  const heads = r.steps.filter((s) => s.section);
+  if (heads.length > 1 && r.status !== 'รอเจ้าหน้าที่') return heads.map((s) => tag(s.section, s.name + ' · ' + headText(r, s))).join(' ');
+  return Object.keys(SECTION).filter((k) => r.sections[k]).map((k) => tag(k, 'งาน' + SECTION[k])).join(' ');
+}
+const showTags = (r) => isLive(r) && (waitingSections(r).length > 0 || waitingSteps(r).some((s) => s.section));
+
+/** ชื่อผู้อนุมัติและผลของขั้นหนึ่ง */
+function decided(r, s) {
+  if (s.by) return `<p class="mut">${s.person ? esc(s.person) + ' · ' : ''}${esc(s.by)} บันทึกแทน · ${stamp(s.at)}</p>${s.note ? `<p>${esc(s.note)}</p>` : ''}`;
+  return s.person && isLive(r) ? `<p>ผู้อนุมัติ ${esc(s.person)}</p>` : '';
+}
+/** ขั้นที่ 2 เจ้าหน้าที่คนเดียวตรวจทุกส่วน คำขอเก่าที่แต่ละส่วนตรวจคนละครั้งแสดงแยกกัน */
+function checkLines(r) {
+  const parts = Object.keys(SECTION).filter((k) => r.sections[k]).map((k) => ({ k, ...r.sections[k] }));
+  const seen = [];
+  parts.forEach((x) => { const same = seen.find((g) => g[0].by === x.by && g[0].at === x.at && g[0].state === x.state && g[0].note === x.note); if (same) same.push(x); else seen.push([x]); });
+  return seen.map((g) => {
+    const x = g[0];
+    const extra = g.flatMap((y) => [y.owner && `ผู้ดูแลงาน${SECTION[y.k]} ${esc(y.owner)}`, y.ready && `เตรียมงาน${SECTION[y.k]}แล้ว ${stamp(y.ready)}`]).filter(Boolean);
+    return `<p>${g.map((y) => tag(y.k, 'งาน' + SECTION[y.k])).join(' ')}${x.state === 'no' ? ' <b class="bad-text">จัดให้ไม่ได้</b>' : ''}</p>${x.person && (x.by || isLive(r)) ? `<p>ผู้ตรวจ ${esc(x.person)}</p>` : ''}${x.by ? `<p class="mut">${x.person === x.by ? '' : esc(x.by) + ' บันทึก · '}${stamp(x.at)}${extra.map((t) => '<br>' + t).join('')}</p>` : ''}${x.note ? `<p>${esc(x.note)}</p>` : ''}`;
+  }).join('');
+}
 
 function timelineHtml(r) {
   return `<ol class="line">${stepsOf(r).map((s, i) => {
     let body = '';
     if (i === 0) body = `<p class="mut">${r.name ? esc(r.name) + ' · ' : ''}${stamp(r.createdAt)}</p><p>ออกเลขที่ ${esc(r.no)}</p>`;
-    else if (i === 1) {
-      body = Object.keys(SECTION).filter((k) => r.sections[k]).map((k) => {
-        const x = r.sections[k];
-        return `<p>${tag(k, SECTION[k] + (x.state === 'wait' ? (isLive(r) ? ' กำลังตรวจ' : ' ไม่ได้ตรวจ') : (x.state === 'ok' ? ' ผ่าน ' : ' จัดให้ไม่ได้ ') + stamp(x.at)))}</p>`
-          + (x.by ? `<p class="mut">${esc(x.by)}${x.proxy ? ' (สิทธิ์เต็ม) บันทึกแทน' + SECTION[k] : ''}${x.owner ? ' · ผู้ดูแลงาน ' + esc(x.owner) : ''}${x.ready ? ' · เตรียมแล้ว ' + stamp(x.ready) : ''}</p>` : '') + (x.note ? `<p>${esc(x.note)}</p>` : '');
-      }).join('');
-    } else if (s.step.by) body = `<p class="mut">${s.step.person ? esc(s.step.person) + ' · ' : ''}${esc(s.step.by)} บันทึกแทน · ${stamp(s.step.at)}</p>${s.step.note ? `<p>${esc(s.step.note)}</p>` : ''}`;
+    else if (i === 1) body = checkLines(r);
+    else if (s.step.parts) body = s.step.parts.map((x) => `<p>${tag(x.section, x.name + ' · ' + headText(r, x))}</p>${decided(r, x)}`).join('');
+    else body = decided(r, s.step);
     return `<li class="${s.cls}"><span class="dot">${i + 1}</span><b>${esc(s.name)}</b><em>${esc(s.text)}</em>${body}</li>`;
   }).join('')}</ol>`;
 }
@@ -57,7 +80,7 @@ function timelineHtml(r) {
 function requestCard(r, who, actions = '') {
   return `<article class="req"><div class="split"><h3><button type="button" class="titlelink" data-open="${esc(r.no)}">${esc(r.title)}</button></h3>${statusPill(r)}</div>
     <p class="mut">${esc(r.no)}${who && r.name ? ' · ' + esc(r.name) : ''}<br>${esc(r.roomName)} · ${r.date === today() ? 'วันนี้' : dayFull(r.date)} ${span(r)} น.</p>
-    ${stepsHtml(stepsOf(r))}${waitingSections(r).length && isLive(r) ? `<div class="row">${sectionTags(r)}</div>` : ''}${r.reason ? `<p class="bad-text">เหตุผล: ${esc(r.reason)}</p>` : ''}${actions}</article>`;
+    ${stepsHtml(stepsOf(r))}${showTags(r) ? `<div class="row">${sectionTags(r)}</div>` : ''}${r.reason ? `<p class="bad-text">เหตุผล: ${esc(r.reason)}</p>` : ''}${actions}</article>`;
 }
 
 /** ตารางคำขอบนคอม การ์ดบนมือถือ action(r) = ปุ่มท้ายแถว */
@@ -66,7 +89,7 @@ function requestTable(rows, who, action) {
   return `<div class="only-d scroll"><table class="reqs"><thead><tr><th>เลขที่</th><th>${who ? 'กิจกรรมและผู้ขอ' : 'กิจกรรม'}</th><th>ห้อง</th><th>วันและเวลา</th><th>สถานะและลำดับอนุมัติ</th><th><span class="vh">เปิด</span></th></tr></thead><tbody>${rows.map((r) => `<tr>
     <td><b>${esc(r.no)}</b></td><td><button type="button" class="titlelink" data-open="${esc(r.no)}">${esc(r.title)}</button>${who ? `<br><span class="mut">${esc(r.name)}</span>` : ''}${r.reason ? `<br><span class="bad-text">เหตุผล: ${esc(r.reason)}</span>` : ''}</td>
     <td>${esc(r.roomName)}</td><td>${r.date === today() ? '<b class="bad-text">วันนี้</b>' : dayFull(r.date)}<br>${span(r)} น.</td>
-    <td><div class="stack">${`<div>${statusPill(r)}</div>`}${stepsHtml(stepsOf(r))}${waitingSections(r).length && isLive(r) ? `<div class="row">${sectionTags(r)}</div>` : ''}</div></td><td>${action(r)}</td></tr>`).join('')}</tbody></table></div>
+    <td><div class="stack">${`<div>${statusPill(r)}</div>`}${stepsHtml(stepsOf(r))}${showTags(r) ? `<div class="row">${sectionTags(r)}</div>` : ''}</div></td><td>${action(r)}</td></tr>`).join('')}</tbody></table></div>
     <div class="only-m stack">${rows.map((r) => requestCard(r, who, action(r))).join('')}</div>`;
 }
 
