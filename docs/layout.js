@@ -6,6 +6,7 @@
 //   r = หมุนกี่ครั้ง, s = โต๊ะมีเก้าอี้กี่ด้าน, m = เก้าอี้กี่ตัวในชุด, z = โซน
 
 const CELL = 0.6;
+const SETUP_AS_IS = 'ใช้ตามที่ห้องจัดไว้';
 const PATTERNS = { group: 'โต๊ะกลุ่ม', class: 'แบบเรียน', u: 'ตัวยู', row: 'เก้าอี้ล้วน', none: 'ห้องโล่ง' };
 
 function planRoom(room, items, free) {

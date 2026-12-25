@@ -263,7 +263,7 @@ function open(no, back) {
       ${r.status === 'อนุมัติแล้ว' && !isOver(r) && mySections().some((k) => r.sections[k]) ? `<div class="card"><h2>เตรียมงาน</h2><div class="row">${mySections().filter((k) => r.sections[k]).map((k) => readyButton(r, k, true)).join('')}</div></div>` : ''}
       ${!acting && isWaiting(r) && !isOver(r) ? note('', r.status === 'รอเจ้าหน้าที่' ? 'รอ' + waitingSections(r).map((k) => SECTION[k]).join('และ') + 'ตรวจ' : 'รอ' + esc(nextStep(r).name) + ' ผู้ที่บันทึกผลได้คือ' + esc(S.recorders)) : ''}
       <div class="card"><h2>ไทม์ไลน์</h2>${timelineHtml(r)}</div>
-      <div class="card"><h2>เอกสารและการแก้ไข</h2><a class="btn" href="doc.html#no=${encodeURIComponent(r.no)}&k=${encodeURIComponent(r.key)}" target="_blank" rel="noopener">${icon('get')}${r.status === 'อนุมัติแล้ว' ? 'ใบอนุญาต' : 'พิมพ์คำขอเพื่อเสนอ'}</a>
+      <div class="card"><h2>เอกสารและการแก้ไข</h2><a class="btn" href="doc.html#no=${encodeURIComponent(r.no)}&k=${encodeURIComponent(r.key)}&by=staff" target="_blank" rel="noopener">${icon('get')}พิมพ์บันทึกข้อความ อค-01</a>
         ${canEdit ? `<button type="button" class="btn" data-do="edit">${icon('edit')}แก้ไขวัน เวลา ห้อง</button>` : ''}${undoable ? `<button type="button" class="btn" data-do="undo">${icon('undo')}ย้อนผลล่าสุด</button>` : ''}${canEdit ? `<button type="button" class="btn danger" data-do="cancel">${icon('x')}ยกเลิกคำขอ</button>` : ''}</div></div></div>`);
   if (acting) { if (checking) checkForm($('#decide'), r); else decideForm($('#decide'), r); }
   box.onclick = (e) => {
