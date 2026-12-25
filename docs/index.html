@@ -10,14 +10,15 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Prompt:wght@600&display=swap">
 <link rel="stylesheet" href="app.css">
 </head>
-<body class="home">
+<body>
 <header class="hd"><div class="pic"><img src="img/banner.webp" srcset="img/banner-800.webp 800w, img/banner.webp 1366w" sizes="(max-width: 860px) 100vw, 80vw" alt=""></div>
   <div class="bar"><a class="brand" href="./"><img src="logo.png" alt="ตราโรงเรียนบางพลีราษฎร์บำรุง"><span><b>ระบบจองห้อง</b><span>โรงเรียนบางพลีราษฎร์บำรุง</span></span></a><nav id="nav" aria-label="เมนูหลัก"></nav><div class="who" id="who"></div></div>
   <div class="hero"><div><h1>จองห้องของโรงเรียนได้ในที่เดียว</h1><p>ดูห้องว่าง ส่งคำขอ และติดตามการอนุมัติ</p><div class="row"><button type="button" class="btn" data-go="book">จองห้อง</button><button type="button" class="btn glass" data-go="calendar">ดูตารางห้อง</button></div></div></div>
   <div class="kpis" id="kpis"></div>
 </header>
 <main>
-  <section id="home"></section>
+  <section id="enter" hidden></section>
+  <section id="home" hidden></section>
   <section id="calendar" hidden></section>
   <section id="book" hidden></section>
   <section id="plan" hidden></section>
