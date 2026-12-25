@@ -78,7 +78,7 @@ function paper(r) {
     <p>จึงเรียนมาเพื่อโปรดพิจารณา</p>
     ${sign(r.name, '', '', 'ผู้ขอใช้อาคารสถานที่')}
     <div class="ops">${opinions(r)}</div>
-    <div class="foot"><div class="sm">${r.approved ? '' : `<b>${r.status.startsWith('รอ') ? 'พิมพ์ก่อนอนุมัติครบ ' : ''}(สถานะ: ${esc(r.status)})</b><br>`}${byStaff ? '' : 'หากต้องการเอกสารฉบับจริง ให้ติดต่องานอาคารสถานที่ กลุ่มบริหารทั่วไป'}</div>
+    <div class="foot"><div class="sm">${r.approved ? '' : `<b>${r.status.startsWith('รอ') ? 'พิมพ์ก่อนอนุมัติครบ ' : ''}(สถานะ: ${esc(r.status)})</b><br>`}${byStaff ? '' : 'หมายเหตุ หากต้องการเอกสารฉบับจริงให้ติดต่องานอาคารสถานที่ กลุ่มบริหารทั่วไป'}</div>
       <div class="code"><span>รหัสบันทึกข้อความ<br><b>${esc(r.no)}</b><br><small>เจ้าหน้าที่สแกนเพื่อเปิดคำขอ</small></span><div class="qr">${qr(r.no)}</div></div></div>`;
 }
 
