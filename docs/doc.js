@@ -23,7 +23,7 @@ function qr(no) {
   q.make();
   return q.createSvgTag({ cellSize: 3, margin: 0, scalable: true });
 }
-const sign = (name, title, at, after = '') => `<div class="sg"><div class="ln"><span class="w">ลงชื่อ</span><span class="s"></span>${after ? `<span class="w">${after}</span>` : ''}</div>
+const sign = (name, title, at, after = '') => `<div class="sg${after ? ' by' : ''}"><div class="ln"><span class="w">ลงชื่อ</span><span class="s"></span>${after ? `<span class="w">${after}</span>` : ''}</div>
   <div>(${name ? esc(name) : '.'.repeat(44)})</div><div>${esc(title)}</div>${at ? `<div class="sm">${dateOf(at.slice(0, 10))}</div>` : ''}</div>`;
 const opinion = (title, choices, who) => `<div class="op"><b>${esc(title)}</b><div class="pick2">${choices}</div>${who}</div>`;
 
@@ -78,7 +78,7 @@ function paper(r) {
     <p>จึงเรียนมาเพื่อโปรดพิจารณา</p>
     ${sign(r.name, '', '', 'ผู้ขอใช้อาคารสถานที่')}
     <div class="ops">${opinions(r)}</div>
-    <div class="foot"><div class="sm">${r.approved ? '' : `<b>${r.status.startsWith('รอ') ? 'พิมพ์ก่อนอนุมัติครบ ' : ''}(สถานะ: ${esc(r.status)})</b><br>`}${byStaff ? '' : 'หากต้องการเอกสารฉบับจริง ให้ติดต่องานอาคารสถานที่ กลุ่มบริหารทั่วไป'}</div>
+    <div class="foot"><div class="sm">${r.approved ? '' : `<b>${r.status.startsWith('รอ') ? 'พิมพ์ก่อนอนุมัติครบ ' : ''}(สถานะ: ${esc(r.status)})</b><br>`}${byStaff ? '' : 'หมายเหตุ หากต้องการเอกสารฉบับจริงให้ติดต่องานอาคารสถานที่ กลุ่มบริหารทั่วไป'}</div>
       <div class="code"><span>รหัสบันทึกข้อความ<br><b>${esc(r.no)}</b><br><small>เจ้าหน้าที่สแกนเพื่อเปิดคำขอ</small></span><div class="qr">${qr(r.no)}</div></div></div>`;
 }
 
