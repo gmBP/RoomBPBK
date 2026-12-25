@@ -93,7 +93,7 @@ function setup() {
   if (!read_('staff').length) save_('staff', { email: Session.getEffectiveUser().getEmail().toLowerCase(), name: 'ผู้ดูแลระบบ', role: ROLE.FULL });
   if (!props.getProperty('FOLDER_ID')) props.setProperty('FOLDER_ID', DriveApp.createFolder('ไฟล์แนบระบบจองห้อง').getId());
   if (!ScriptApp.getProjectTriggers().some((t) => t.getHandlerFunction() === 'remindTomorrow')) {
-    ScriptApp.newTrigger('remindTomorrow').timeBased().everyDays(1).atHour(15).create();
+    ScriptApp.newTrigger('remindTomorrow').timeBased().everyDays(1).atHour(15).inTimezone(TZ).create();
   }
   console.log('ฐานข้อมูล: ' + book.getUrl());
 }

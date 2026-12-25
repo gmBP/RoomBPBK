@@ -53,6 +53,8 @@ npm test       # ทดสอบระบบหลังบ้านและผ
 
 เมื่อแก้โค้ดใน `src/` ให้ใช้ Manage deployments > Edit > New version เพื่อให้ลิงก์คงเดิม
 
+**ทางลัด:** ถ้ามีชีตและโฟลเดอร์อยู่แล้ว `npm run bundle -- <รหัสชีต> <รหัสโฟลเดอร์>` จะรวมทุกไฟล์เป็น `dist/apps-script/Code.gs` ไฟล์เดียว วางทับ `Code.gs` แล้วเลือกฟังก์ชัน `install` กด Run แทนข้อ 1 ถึง 3 ไฟล์นี้มีรหัสชีต ห้าม commit
+
 ### 2. หน้าเว็บ (GitHub Pages)
 
 1. ใส่ลิงก์ `/exec` ใน `docs/config.js` แล้ว merge เข้า `main`

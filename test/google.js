@@ -66,7 +66,7 @@ function createGoogle({ crypto, clock, owner }) {
     },
     ScriptApp: {
       getProjectTriggers: () => state.triggers.map((name) => ({ getHandlerFunction: () => name })),
-      newTrigger: (name) => { const t = { timeBased: () => t, everyDays: () => t, atHour: () => t, create: () => { state.triggers.push(name); } }; return t; },
+      newTrigger: (name) => { const t = { timeBased: () => t, everyDays: () => t, atHour: () => t, inTimezone: () => t, create: () => { state.triggers.push(name); } }; return t; },
     },
     Utilities: {
       base64Decode: crypto.decode,
