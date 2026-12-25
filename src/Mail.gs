@@ -22,13 +22,13 @@ function statusText_(r) {
 function send_(to, subject, heading, rows, detail, note, link) {
   if (!to) return false;
   const text = [heading, ''].concat(rows.map((x) => x[0] + ': ' + x[1]), detail ? ['', detail] : [], link ? ['', link[0] + ': ' + link[1]] : [], ['', note]);
-  const html = '<div style="font-family:\'Noto Sans Thai\',Tahoma,sans-serif;font-size:16px;color:#14292F;max-width:560px">'
-    + '<h2 style="font-size:20px;color:#0C3D52">' + esc_(heading) + '</h2><table cellpadding="4">'
-    + rows.map((x) => '<tr><td style="color:#48606A;vertical-align:top;white-space:nowrap">' + esc_(x[0]) + '</td><td>' + esc_(x[1]) + '</td></tr>').join('')
+  const html = '<div style="font-family:\'Noto Sans Thai\',Tahoma,sans-serif;font-size:16px;color:#142339;max-width:560px">'
+    + '<h2 style="font-size:20px;color:#0A2F6E">' + esc_(heading) + '</h2><table cellpadding="4">'
+    + rows.map((x) => '<tr><td style="color:#475A78;vertical-align:top;white-space:nowrap">' + esc_(x[0]) + '</td><td>' + esc_(x[1]) + '</td></tr>').join('')
     + '</table>'
     + (detail ? '<p style="white-space:pre-line">' + esc_(detail) + '</p>' : '')
-    + (link ? '<p><a style="color:#0A6664" href="' + esc_(link[1]) + '">' + esc_(link[0]) + '</a></p>' : '')
-    + '<p style="color:#48606A;font-size:14px">' + esc_(note) + '</p></div>';
+    + (link ? '<p><a style="color:#0E4BA6" href="' + esc_(link[1]) + '">' + esc_(link[0]) + '</a></p>' : '')
+    + '<p style="color:#475A78;font-size:14px">' + esc_(note) + '</p></div>';
   try {
     MailApp.sendEmail({ to: to, subject: subject, body: text.join('\n'), htmlBody: html, name: SENDER });
     return true;
