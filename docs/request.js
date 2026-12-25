@@ -262,7 +262,9 @@ function calendarPage(box, host) {
       if (mine !== run) return;
       const rooms = board.rooms.filter((x) => !s.type || x.type === s.type);
       const view = s.state ? { ...board, bookings: board.bookings.filter((b) => b.state === s.state), closures: s.state === 'off' ? board.closures : [] } : board;
-      frame(s.view === 'day' ? lanesHtml(view, s.date, { rooms }) : s.view === 'week' ? weekHtml(view, rooms, r) : monthHtml(view, rooms, r));
+      const body = s.view === 'day' ? lanesHtml(view, s.date, { rooms }) : s.view === 'week' ? weekHtml(view, rooms, r) : monthHtml(view, rooms, r);
+      frame(body);
+      addTypes($('[name=type]', box), board.rooms, s.type);
     } catch (e) { if (mine === run) frame(note('no', esc(e.message))); }
   }
   box.addEventListener('click', (e) => {
@@ -275,3 +277,9 @@ function calendarPage(box, host) {
   return { draw, show: (view, date) => { s.view = view; s.date = s.picked = date || s.date; draw(); } };
 }
 const ROOM_TYPES = ['ห้องประชุม', 'ห้องเรียน', 'ห้องกิจกรรม'];
+/** เพิ่มประเภทที่โรงเรียนตั้งเองลงในช่องกรอง เมื่อรู้ว่ามีสถานที่อะไรบ้าง */
+function addTypes(el, rooms, value = el.value) {
+  const has = [...el.options].map((o) => o.value);
+  new Set(rooms.map((r) => r.type)).forEach((t) => { if (!has.includes(t)) el.add(new Option(t, t)); });
+  el.value = value;
+}

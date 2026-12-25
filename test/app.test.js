@@ -280,6 +280,15 @@ test('ช่วงปิดใช้งานกันการจอง แล�
   assert.equal(app.run('staffLoad', app.building).closures.length, 0);
 });
 
+test('ตั้งประเภทสถานที่เองได้ และครูเห็นประเภทนั้น', () => {
+  const app = school();
+  const room = app.run('staffLoad', app.building).rooms[0];
+  const save = (type) => app.run('staffSaveRoom', app.building, { room: { ...room, id: '', name: 'ลานหน้าอาคาร', type }, closures: [] });
+  for (const bad of ['', '   ', 'ก'.repeat(61)]) assert.throws(() => save(bad), /ประเภทสถานที่/);
+  const { id } = save(' ลานกิจกรรม ');
+  assert.equal(app.run('getBoard', '2026-12-28', '2026-12-28').rooms.find((r) => r.id === id).type, 'ลานกิจกรรม');
+});
+
 test('แก้ห้องต้องมีสิทธิ์ และไม่เขียนทับการแก้ของคนอื่น', () => {
   const app = school();
   const room = app.run('staffLoad', app.building).rooms[0];

@@ -79,6 +79,7 @@ async function drawHome() {
   show('#kpis', [['door', 'ห้องว่างตอนนี้'], ['users', 'กำลังใช้งาน'], ['clock', 'คำขอรออนุมัติ'], ['ok', 'อนุมัติแล้ว']].map(([i, t]) => kpi('–', t, ' ', i)).join(''));
   try { homeBoard = await board(today(), today()); } catch (e) { show('#today', note('no', esc(e.message)) + '<button type="button" class="btn" data-go="home">ลองอีกครั้ง</button>'); return; }
   const b = homeBoard;
+  addTypes($('#find [name=type]'), b.rooms);
   const states = b.rooms.map((r) => roomNow(b, r));
   const busy = states.filter((s) => s.kind === 'busy');
   const waiting = (me.rows || []).filter((r) => isWaiting(r) && !isOver(r));

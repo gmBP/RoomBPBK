@@ -92,7 +92,7 @@ function roomForm(form, seen) {
   const others = r.fixtures.filter((f) => !FIXTURES.includes(f));
   show(form, `<div class="split"><h2>${seen ? esc(r.name) : 'เพิ่มสถานที่'}</h2>${switchBox('active', 'เปิดให้จอง', r.active !== 'ปิด')}</div>
     <div class="halves"><div class="stack">${seen ? `<div class="photos">${Object.keys(SLOTS).map((k) => `<button type="button" class="photo" data-photo="${k}">${photoOf(r.id, k) ? `<img src="${photoOf(r.id, k)}" alt="${SLOTS[k]} กดเพื่อเปลี่ยน">` : `<span>${icon('plus')}<br>${SLOTS[k]}</span>`}</button>`).join('')}</div>` : note('', 'บันทึกสถานที่ก่อน แล้วจึงเพิ่มรูปได้')}
-    <div class="fields">${field('ชื่อสถานที่', input('name', r.name, 'maxlength="80" required pattern=".*\\S.*"'), 'f7', true)}${field('ประเภท', select('type', ROOM_TYPES, r.type), 'f5', true)}
+    <div class="fields">${field('ชื่อสถานที่', input('name', r.name, 'maxlength="80" required pattern=".*\\S.*"'), 'f7', true)}${otherField('type', 'ประเภท', known(ROOM_TYPES, S.rooms.map((x) => x.type)), r.type, 'f5', true, '')}
       ${otherField('building', 'อาคาร', known(Object.keys(FLOORS), S.rooms.map((x) => x.building)), r.building, 'f6 m6')}<label class="field f6 m6" data-p="floor"><span>ชั้น</span><select name="floor"></select></label>
       ${num('seats', 'ความจุ (ที่นั่ง)', 1, 'f4', 1)}${num('width', 'กว้าง (เมตร)', 0.1, 'f4 m6', 3)}${num('length', 'ยาว (เมตร)', 0.1, 'f4 m6', 3)}
       ${num('stageWidth', 'เวทีกว้าง (เมตร)', 0.1, 'f6 m6', 0, false)}${num('stageDepth', 'เวทีลึก (เมตร)', 0.1, 'f6 m6', 0, false)}
@@ -131,7 +131,11 @@ function roomForm(form, seen) {
     // ช่วงที่ผ่านไปแล้วไม่ได้แสดงในฟอร์ม แต่ต้องไม่ถูกลบ
     const past = seen ? S.closures.filter((c) => (c.roomId === seen.id || c.roomId === '*') && c.endDate < today()) : [];
     act(['กำลังตรวจข้อมูล', 'กำลังบันทึกสถานที่'], 'บันทึกสถานที่ไม่สำเร็จ', 'บันทึกข้อมูลสถานที่แล้ว', async () => {
-      const out = await api('staffSaveRoom', { room, seen, closures: [...past, ...closures] });
+      const out = await api('staffSaveRoom', { room, seen, closures: [...past, ...closures] }).catch((err) => {
+        // Apps Script รุ่นก่อนรับเฉพาะประเภทตั้งต้น
+        if (/เลือกประเภทห้อง/.test(err.message)) err.message = 'ประเภทที่ตั้งเองบันทึกได้หลังวางไฟล์ Tables รุ่นใหม่ใน Apps Script และกด Deploy';
+        throw err;
+      });
       MANAGE.room = out.id;
       return { text: out.clashes.length ? 'มีคำขอที่ตรงกับช่วงปิด กรุณาติดต่อผู้ขอหรือย้ายห้อง: ' + out.clashes.join(', ') : '' };
     }, drawRoomsPage);

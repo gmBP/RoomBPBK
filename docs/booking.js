@@ -14,10 +14,10 @@ const PROFILE = 'roombooking-profile';
 const PROFILE_FIELDS = ['email', 'title', 'firstName', 'lastName', 'position', 'department', 'phone'];
 
 /** รายการเลือกที่มี "อื่น ๆ" ให้พิมพ์เอง */
-function otherField(name, label, list, value, cls, must = true) {
+function otherField(name, label, list, value, cls, must = true, extraCls = cls) {
   const known = !value || list.includes(value);
   return field(label, select(name, [['', 'เลือก' + label], ...list, OTHER], known ? value : OTHER, 'data-other' + (must ? ' required' : '')), cls, must)
-    + `<label class="field ${cls}" ${known ? 'hidden' : ''}><span>ระบุ${label} <i aria-hidden="true">*</i></span><input name="${name}Other" maxlength="60" value="${known ? '' : esc(value)}" ${known ? 'disabled' : 'required'}></label>`;
+    + `<label class="field ${extraCls}" ${known ? 'hidden' : ''}><span>ระบุ${label} <i aria-hidden="true">*</i></span><input name="${name}Other" maxlength="60" value="${known ? '' : esc(value)}" ${known ? 'disabled' : 'required'}></label>`;
 }
 const emailInput = (value) => input('email', value, 'type="email" autocomplete="email" placeholder="name@bp-school.ac.th" pattern="[^@\\s]+@bp-school\\.ac\\.th" title="อีเมลที่ลงท้ายด้วย @bp-school.ac.th" required');
 const pickField = (name, label, value, cls) => otherField(name, label, LISTS[name], value, cls);
@@ -74,6 +74,7 @@ function bookingForm(box, host, preset = {}) {
       const board = await host.load(day, day);
       if (s.day !== day) return;
       s.board = board;
+      addTypes(el.type, board.rooms);
       refresh();
     } catch (e) { show(part('rooms'), note('no', esc(e.message)) + '<p><button type="button" class="btn" data-do="reload">ลองอีกครั้ง</button></p>'); }
   }
