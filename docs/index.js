@@ -1,6 +1,6 @@
 // หน้าของครู: ภาพรวม ตารางห้อง จองห้อง คำขอของฉัน
 
-const KEYS = 'roombooking-keys'; // กุญแจของคำขอที่ส่งจากเครื่องนี้ ใช้เปิดใบอนุญาตและไฟล์แนบ
+const KEYS = 'roombooking-keys'; // กุญแจของคำขอที่ส่งจากเครื่องนี้ ใช้เปิดบันทึกข้อความและไฟล์แนบ
 const EMAIL = 'roombooking-email';
 const NAV = [['home', 'home', 'ภาพรวม'], ['calendar', 'cal', 'ตารางห้อง', 'ตาราง'], ['book', 'plus', 'จองห้อง'], ['mine', 'list', 'คำขอของฉัน', 'คำขอ']];
 const PARENT = { plan: 'book', detail: 'mine' };
@@ -141,7 +141,7 @@ async function drawMine() {
   };
   draw();
 }
-const permit = (r, main) => (r.status === 'อนุมัติแล้ว' && keyOf(r.no) ? `<a class="btn ${main ? 'main wide' : ''}" href="doc.html#no=${encodeURIComponent(r.no)}&k=${encodeURIComponent(keyOf(r.no))}" target="_blank" rel="noopener">${icon('get')}ใบอนุญาต</a>` : '');
+const permit = (r, main) => (r.status === 'อนุมัติแล้ว' && keyOf(r.no) ? `<a class="btn ${main ? 'main wide' : ''}" href="doc.html#no=${encodeURIComponent(r.no)}&k=${encodeURIComponent(keyOf(r.no))}" target="_blank" rel="noopener">${icon('get')}บันทึกข้อความ</a>` : '');
 
 async function open(no, back) {
   if (back) from = back;
@@ -159,7 +159,7 @@ async function open(no, back) {
     <div class="two even"><div class="stack"><div class="card"><h2>ลำดับการอนุมัติ</h2>${timelineHtml(r)}</div></div><div class="stack">
       <div class="card"><h2>รายละเอียด</h2>${infoHtml(r, homeBoard && homeBoard.rooms.find((x) => x.id === r.roomId), !!key)}${permit(r, true)}
         ${canSend ? `<button type="button" class="btn wide" id="sendScreen">${icon('clip')}${r.screenFile ? 'เปลี่ยนภาพขึ้นจอ' : 'แนบภาพขึ้นจอ'}</button>` : ''}
-        ${!key ? '<p class="mut">คำขอนี้ส่งจากเครื่องอื่น เปิดไฟล์แนบและใบอนุญาตได้จากลิงก์ในอีเมลแจ้งผล</p>' : ''}</div>
+        ${!key ? '<p class="mut">คำขอนี้ส่งจากเครื่องอื่น เปิดไฟล์แนบและบันทึกข้อความได้จากลิงก์ในอีเมลแจ้งผล</p>' : ''}</div>
       <div class="card"><h2>อุปกรณ์</h2>${gearHtml(r)}</div>
       ${isLive(r) && !isOver(r) ? '<p class="mut">ต้องการแก้ไขหรือยกเลิก กรุณาติดต่อเจ้าหน้าที่อาคารสถานที่</p>' : `<button type="button" class="btn" id="again">${icon('copy')}จองห้องนี้อีกครั้ง</button>`}</div></div>`);
   box.onclick = (e) => {

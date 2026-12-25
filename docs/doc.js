@@ -1,32 +1,88 @@
-// ใบอนุญาตใช้ห้อง ขนาด A4 เปิดจากลิงก์ doc.html#no=เลขที่&k=กุญแจ (อยู่หลัง # จึงไม่ถูกส่งไปที่เว็บอื่น)
+// บันทึกข้อความ อค-01 ขนาด A4 เปิดจากลิงก์ doc.html#no=เลขที่&k=กุญแจ (อยู่หลัง # จึงไม่ถูกส่งไปที่เว็บอื่น)
 const link = new URLSearchParams(location.hash.slice(1));
+// ลิงก์จากหน้าเจ้าหน้าที่มี by=staff ลิงก์ของผู้ขอไม่มี
+const byStaff = link.get('by') === 'staff';
 const u = (text, cls = '') => `<span class="u ${cls}">${esc(text)}</span>`;
 const line = (...list) => '<div class="ln">' + list.map((p) => (p.startsWith('<') ? p : `<span class="w">${p}</span>`)).join('') + '</div>';
-const sign = (label, name, title, at) => `<div class="sg"><div class="ln"><span class="w">ลงชื่อ</span><span class="s"></span><span class="w">${label}</span></div><div>(${name ? esc(name) : '.'.repeat(44)})</div><div>${esc(title)}</div>${at ? `<div class="sm">${dayLong(at.slice(0, 10))}</div>` : ''}</div>`;
-const box = (on, text) => `<span class="box2${on ? ' x' : ''}"></span>${text}`;
+const dateOf = (iso) => { const p = parts(iso); return `${p.d} ${MONTHS[p.m - 1]} ${p.y}`; };
+const k = (text) => `<b class="w">${text}</b>`;
+const tick = (on, text) => `<span class="tk"><span class="box2${on ? ' x' : ''}"></span>${text}</span>`;
+const quantity = (i) => (i.given === undefined ? i.qty : i.given);
+const A4_HEIGHT = 1122;
+const ROWS = 6; // แบบฟอร์มมีอุปกรณ์ฝั่งละ 6 บรรทัด ถ้าเกินจะเพิ่มบรรทัดให้
+
+// ชื่อขั้นที่ตั้งมากับระบบ เขียนเต็มตามแบบฟอร์ม ขั้นที่ตั้งชื่อเองใช้ตามที่ตั้ง: [หัวข้อความเห็น, ตำแหน่งใต้ชื่อ]
+const FULL_TITLE = {
+  รองผู้อำนวยการ: ['ความเห็นรองผู้อำนวยการกลุ่มการบริหารทั่วไป', 'รองผู้อำนวยการกลุ่มการบริหารทั่วไป'],
+  ผู้อำนวยการ: ['ความเห็นชอบของผู้อำนวยการโรงเรียน', 'ผู้อำนวยการโรงเรียนบางพลีราษฎร์บำรุง'],
+};
+
+function qr(no) {
+  const q = qrcode(0, 'M');
+  q.addData(new URL('staff.html#no=' + encodeURIComponent(no), location.href).href);
+  q.make();
+  return q.createSvgTag({ cellSize: 3, margin: 0, scalable: true });
+}
+const sign = (name, title, at, after = '') => `<div class="sg"><div class="ln"><span class="w">ลงชื่อ</span><span class="s"></span>${after ? `<span class="w">${after}</span>` : ''}</div>
+  <div>(${name ? esc(name) : '.'.repeat(44)})</div><div>${esc(title)}</div>${at ? `<div class="sm">${dateOf(at.slice(0, 10))}</div>` : ''}</div>`;
+const opinion = (title, choices, who) => `<div class="op"><b>${esc(title)}</b><div class="pick2">${choices}</div>${who}</div>`;
+
+/** ช่องแรก: ผลตรวจของเจ้าหน้าที่ ถ้ามีสองส่วนให้แสดงผลครบทั้งสองส่วน */
+function staffBox(r) {
+  const parts = Object.keys(SECTION).filter((s) => r.sections[s]);
+  const main = r.sections[parts[0]] || {};
+  const choices = parts.map((s) => {
+    const x = r.sections[s];
+    return `<div>${parts.length > 1 ? `<span class="dept">${SECTION[s]}</span>` : ''}${tick(x.state === 'ok', 'ว่าง')}${tick(x.state === 'no', 'ไม่ว่าง')}${x.note ? `<div class="sm">${esc(x.note)}</div>` : ''}${s !== parts[0] && x.by ? `<span class="sm">โดย ${esc(x.by)}</span>` : ''}</div>`;
+  }).join('');
+  return opinion('ความเห็นเจ้าหน้าที่ผู้รับผิดชอบ', choices, sign(main.by, parts[0] === 'av' ? 'เจ้าหน้าที่โสตฯ' : 'เจ้าหน้าที่สำนักงานกลุ่มการบริหารทั่วไป', main.at));
+}
+function stepBox(s, last) {
+  const [heading, title] = FULL_TITLE[s.name] || ['ความเห็น' + s.name, s.name];
+  const why = s.state === 'no' ? `<u>${esc(s.note)}</u>` : '.'.repeat(24);
+  const note = s.state === 'ok' && s.note ? `<div class="sm">${esc(s.note)}</div>` : '';
+  const choices = last ? tick(s.state === 'ok', 'อนุญาต') + tick(s.state === 'no', 'ไม่อนุญาต เพราะ ' + why)
+    : tick(s.state === 'ok', 'สมควรอนุญาต') + tick(s.state === 'no', 'ไม่สมควรอนุญาต' + (s.state === 'no' ? ' เพราะ ' + why : ''));
+  return opinion(heading, choices + note, sign(s.person, title, s.at));
+}
 
 function paper(r) {
-  const items = r.items.map((i) => `${i.name} ${i.given === undefined ? i.qty : i.given} ${i.unit}`).join(', ');
-  const checks = Object.keys(SECTION).filter((k) => r.sections[k]).map((k) => {
-    const s = r.sections[k];
-    return `<div>${box(s.state === 'ok', SECTION[k] + ' ' + { ok: 'ตรวจแล้ว จัดให้ได้', no: 'จัดให้ไม่ได้', wait: 'ยังไม่ได้ตรวจ' }[s.state])}${s.at ? ` <span class="sm">${stamp(s.at)}</span>` : ''}${s.note ? `<div class="in">หมายเหตุ ${esc(s.note)}</div>` : ''}</div>`;
-  }).join('');
-  return `<div class="top"><img src="garuda.png" alt="ตราครุฑ"><h1>ใบอนุญาตใช้ห้อง</h1><b>${esc(r.no)}</b></div>
-    ${line('<b class="w">ส่วนราชการ</b>', u('กลุ่มบริหารทั่วไป โรงเรียนบางพลีราษฎร์บำรุง'))}${line('<b class="w">วันที่ขอ</b>', u(dayLong(r.createdAt.slice(0, 10))))}<hr>
-    ${line('ข้าพเจ้า', u(r.name), 'ตำแหน่ง', u(r.position))}${line('สังกัด', u(r.department, 'wide'), 'ติดต่อ', u(r.phone))}
-    ${line('ขออนุญาตใช้', u(r.roomName + (r.place ? ' (' + r.place + ')' : '')))}${line('เพื่อ', u(r.kind + ': ' + r.title))}
-    ${line('วันที่ใช้', u(dayLong(r.date), 'wide'), 'เวลา', u(span(r) + ' น.'))}${line('ผู้เข้าร่วม', u(r.people), 'คน', 'จัดห้องแบบ', u((r.setup || '-') + (r.layout ? ` ${r.layout.seats} ที่นั่ง` : ''), 'wide'))}
-    ${line('อุปกรณ์', u(items || 'ไม่ได้ขอเพิ่ม'))}${r.screen ? line('ภาพขึ้นจอ', u(r.screen + ' ' + r.screenAt)) : ''}${r.detail ? line('รายละเอียด', u(r.detail)) : ''}
-    ${sign('ผู้ขอใช้ห้อง', r.name, '', '')}
-    <div class="part2"><b>1. เจ้าหน้าที่ตรวจสอบ</b><div class="in">${checks}</div></div>
-    ${r.steps.map((s, i) => `<div class="opg"><div><b>${i + 2}. ${esc(s.name)}</b><div class="in">${box(s.state === 'ok', 'อนุมัติ')} &nbsp; ${box(s.state === 'no', 'ไม่อนุมัติ')}${s.note ? `<br>${esc(s.note)}` : ''}</div></div>${sign('', s.person, s.name, s.at)}</div>`).join('')}
-    <p class="sm foot">${r.approved ? 'ผลการอนุมัติบันทึกในระบบจองห้องแล้ว' : `<b>ยังใช้แทนใบอนุญาตไม่ได้ สถานะตอนนี้: ${esc(r.status)}</b>`}</p>`;
+  const goods = (section) => r.items.filter((i) => i.section === section && quantity(i)).map((i) => `${i.name} ${quantity(i)} ${i.unit}`);
+  const av = [...goods('av'), r.screen && `ขึ้นภาพที่${r.screen === 'จอ LED' ? r.screen : 'โปรเจกเตอร์'} (${r.screenAt})`].filter(Boolean);
+  const things = [...goods('building'), r.setup && r.setup !== SETUP_AS_IS && `จัดห้อง${r.setup}${r.layout ? ` ${r.layout.seats} ที่นั่ง (ผังแนบหน้าถัดไป)` : ''}`].filter(Boolean);
+  const count = Math.max(ROWS, av.length, things.length);
+  const list = (n, title, items) => `<div><div>${n}. ${title} ได้แก่</div>${Array.from({ length: count }, (_, i) => line(`${n}.${i + 1}`, u(items[i] || '\u00A0'))).join('')}</div>`;
+  return `<div class="top"><img src="garuda.png" alt="ตราครุฑ"><h1>บันทึกข้อความ</h1><b>อค-01</b></div>
+    ${line(k('ส่วนราชการ'), u('กลุ่มบริหารทั่วไป โรงเรียนบางพลีราษฎร์บำรุง'))}
+    ${line(k('ที่'), u(r.no), k('วันที่'), u(dateOf(r.createdAt.slice(0, 10))))}
+    ${line(k('เรื่อง'), u('ขอใช้อาคารสถานที่'))}<hr>
+    ${line(k('เรียน'), 'ผู้อำนวยการโรงเรียนบางพลีราษฎร์บำรุง')}
+    <div class="first">${line('ข้าพเจ้า', u(r.name, 'wide'), 'ตำแหน่ง', u(r.position))}</div>
+    ${line('สังกัด', u(r.department, 'wide'), 'ติดต่อ', u(r.phone))}
+    ${line('มีความประสงค์ขอใช้อาคารสถานที่ คือ', u(r.roomName + (r.place ? ' (' + r.place + ')' : '')))}
+    ${line('มีวัตถุประสงค์การขอใช้เพื่อ', u(r.title.startsWith(r.kind) ? r.title : `${r.title} (${r.kind})`))}
+    ${line('วันที่', u(dateOf(r.date)), 'ถึงวันที่', u(dateOf(r.date)))}
+    ${line('ระหว่างเวลา', u(hm(r.startTime) + ' น.'), 'ถึง', u(hm(r.endTime) + ' น.'))}
+    ${line('โดยมีผู้เข้าใช้อาคารสถานที่ จำนวน', u(r.people, 'cnt'), 'คน และขอความอนุเคราะห์ใช้อุปกรณ์ ดังนี้')}
+    <div class="grid2">${list(1, 'โสตทัศนูปกรณ์', av)}${list(2, 'วัสดุอุปกรณ์', things)}</div>
+    <p>ในการขอใช้อาคารสถานที่ครั้งนี้ ข้าพเจ้าสัญญาจะรับผิดชอบและปฏิบัติตามระเบียบ<span class="w">โรงเรียนบางพลีราษฎร์บำรุง</span> ว่าด้วยการใช้อาคารสถานที่ของสถานศึกษา พ.ศ. 2567 อย่างเคร่งครัด</p>
+    <p>จึงเรียนมาเพื่อโปรดพิจารณา</p>
+    ${sign(r.name, '', '', 'ผู้ขอใช้อาคารสถานที่')}
+    <div class="grid2 ops">${staffBox(r)}${r.steps.map((s, i) => stepBox(s, i === r.steps.length - 1)).join('')}</div>
+    <div class="foot"><div class="sm">${r.approved ? '' : `<b>${r.status.startsWith('รอ') ? 'พิมพ์ก่อนอนุมัติครบ ' : ''}(สถานะ: ${esc(r.status)})</b><br>`}${byStaff ? '' : 'หากต้องการเอกสารฉบับจริง ให้ติดต่องานอาคารสถานที่ กลุ่มบริหารทั่วไป'}</div>
+      <div class="code"><span>รหัสบันทึกข้อความ<br><b>${esc(r.no)}</b><br><small>เจ้าหน้าที่สแกนเพื่อเปิดคำขอ</small></span><div class="qr">${qr(r.no)}</div></div></div>`;
 }
 
 $('#print').onclick = () => print();
 call('getDocument', link.get('no'), link.get('k')).then((r) => {
-  document.title = (r.approved ? 'ใบอนุญาตใช้ห้อง ' : 'คำขอใช้ห้อง ') + r.no.replace('/', '-');
+  document.title = 'บันทึกข้อความ ' + r.no.replace(/\//g, '-');
   $('#msg').innerHTML = '';
   $('#a4').hidden = false;
-  show('#a4', paper(r) + (r.layout ? `<div class="page2"><h1>ผัง${esc(r.roomName)}</h1><p>${esc(r.no)} · ${dayLong(r.date)} ${span(r)} น. · ${r.layout.seats} ที่นั่ง · ${planNeeds(r.layout)}</p>${planSvg(r.layout)}</div>` : ''));
+  const a4 = show('#a4', paper(r));
+  const plan = r.layout ? `<div class="page2"><h1>ผัง${esc(r.roomName)}</h1><p>${esc(r.no)} · ${dateOf(r.date)} ${span(r)} น. · ${r.layout.seats} ที่นั่ง · ${planNeeds(r.layout)}</p>${planSvg(r.layout)}</div>` : '';
+  // ข้อความยาวให้ลดขนาดตัวอักษรจนพอดีหนึ่งหน้า A4 ต้องรอฟอนต์มาก่อนจึงวัดได้
+  document.fonts.ready.then(() => {
+    for (let size = 14.5; size >= 12 && a4.offsetHeight > A4_HEIGHT; size -= 0.5) a4.style.fontSize = size + 'px';
+    a4.insertAdjacentHTML('beforeend', plan);
+  });
 }, (e) => show('#msg', note('no', esc(e.message))));

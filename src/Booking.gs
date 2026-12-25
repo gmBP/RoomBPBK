@@ -215,6 +215,9 @@ function requestByKey_(no, key) {
 function getDocument_(no, key) {
   const r = requestByKey_(no, key);
   const room = read_('rooms').find((x) => x.id === r.roomId) || {};
-  return Object.assign(forRequester_(r), { name: r.name, position: r.position, department: r.department, phone: r.phone,
+  // ขั้นที่ยังไม่บันทึกผล ใช้ชื่อผู้อนุมัติที่ตั้งไว้ตอนนี้ เอกสารที่พิมพ์ไปเสนอจะได้มีชื่อครบ
+  const approvers = read_('approvers');
+  const steps = r.steps.map((s) => Object.assign({ person: (approvers.find((x) => x.id === s.id) || {}).person || '' }, s));
+  return Object.assign(forRequester_(r), { steps: steps, name: r.name, position: r.position, department: r.department, phone: r.phone,
     place: [room.building, room.floor].filter(Boolean).join(' '), approved: r.status === STATUS.APPROVED });
 }

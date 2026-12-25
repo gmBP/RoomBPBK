@@ -50,7 +50,7 @@ function requestRows_(r) {
 function mailRequester_(r, subject, heading, detail) {
   return send_(r.email, subject + ' เลขที่ ' + r.no, heading, requestRows_(r), detail,
     'หากข้อมูลไม่ถูกต้องหรือต้องการยกเลิก กรุณาติดต่อเจ้าหน้าที่งานอาคารสถานที่ ดูสถานะได้ที่ ' + SITE_URL,
-    r.status === STATUS.APPROVED ? ['เปิดใบอนุญาตใช้ห้อง (พิมพ์หรือบันทึกเป็น PDF ได้)', SITE_URL + 'doc.html#no=' + encodeURIComponent(r.no) + '&k=' + docKey_(r)] : null);
+    r.status === STATUS.APPROVED ? ['เปิดบันทึกข้อความ อค-01 (พิมพ์หรือบันทึกเป็น PDF ได้)', SITE_URL + 'doc.html#no=' + encodeURIComponent(r.no) + '&k=' + docKey_(r)] : null);
 }
 
 /** อีเมลเจ้าหน้าที่ที่ดูแลส่วนนั้น ผู้มีสิทธิ์เต็มได้รับทุกส่วน */

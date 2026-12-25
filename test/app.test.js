@@ -284,6 +284,9 @@ test('ไฟล์และเอกสารเปิดได้เฉพา�
   assert.deepEqual(app.to(), [OWNER + ',' + AV]);
   assert.equal(app.run('staffFile', app.av, sent.no, 'screen').data, PNG);
   assert.equal(app.run('getDocument', sent.no, sent.key).phone, '081 000 0000');
+  const { approvers, announcement, recorders } = app.run('staffLoad', app.full);
+  app.run('staffSaveSettings', app.full, { announcement, recorders, approvers: approvers.map((x, i) => ({ ...x, person: 'ผู้อนุมัติ ' + (i + 1) })) });
+  assert.deepEqual(app.run('getDocument', sent.no, sent.key).steps.map((s) => [s.person, s.state]), [['ผู้อนุมัติ 1', 'wait'], ['ผู้อนุมัติ 2', 'wait'], ['ผู้อนุมัติ 3', 'wait']], 'ขั้นที่รอมีชื่อผู้อนุมัติไว้พิมพ์');
 });
 
 test('ผู้บริหารดูได้อย่างเดียว ไม่ได้รหัสเอกสารหรือรายชื่อเจ้าหน้าที่', () => {
