@@ -255,3 +255,4 @@ main:has(> #plan:not([hidden])) { max-width: 1720px; padding-top: 10px; padding-
   .planner { grid-template-columns: minmax(0, 1fr); } .side, .planner .mid { display: contents; } .planbox { order: 0; max-height: 62vh; } .planbox .plan { --plan-h: 52vh; margin: auto; } .planner [data-p=chosen] { order: 1; } .planner [data-p=controls] { order: 2; } .planner [data-p=checks] { order: 3; } .planner [data-p=adds] { order: 4; } .planner:not(:has(.sel)) [data-p=chosen] { display: none; }
   .planner .adds { grid-template-columns: repeat(3, minmax(0, 1fr)); } .plan { --plan-h: 60vh; }
 }
+.signature { display: block; max-width: 260px; max-height: 90px; padding: 8px 14px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }

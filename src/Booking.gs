@@ -248,9 +248,19 @@ function requestByKey_(no, key) {
   return r;
 }
 
+/** ลายเซ็นของขั้นที่บันทึกผลแล้วเท่านั้น { รหัสขั้น: รูป } ส่งให้เฉพาะผู้มีรหัสเอกสาร */
+function signaturesOf_(r) {
+  const rows = signatures_();
+  const done = Object.keys(r.sections).map((k) => Object.assign({ id: CHECK_ID }, r.sections[k])).concat(r.steps).filter((s) => s.state !== 'wait' && s.person);
+  return done.reduce((o, s) => {
+    const own = rows.find((x) => x.id === s.id && x.person === s.person);
+    if (own) o[s.id] = own.data;
+    return o;
+  }, {});
+}
 function getDocument_(no, key) {
   const r = requestByKey_(no, key);
   const room = read_('rooms').find((x) => x.id === r.roomId) || {};
   return Object.assign(forRequester_(r, namePending_()), { name: r.name, position: r.position, department: r.department, phone: r.phone,
-    place: [room.building, room.floor].filter(Boolean).join(' '), approved: r.status === STATUS.APPROVED });
+    place: [room.building, room.floor].filter(Boolean).join(' '), approved: r.status === STATUS.APPROVED, signatures: signaturesOf_(r) });
 }

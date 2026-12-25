@@ -373,6 +373,41 @@ test('ขั้นที่ 2 มีชื่อเจ้าหน้าที�
   assert.deepEqual(people(), ['เจ้าหน้าที่ ก', 'เจ้าหน้าที่ ก']);
 });
 
+test('ลายเซ็นขึ้นในใบเฉพาะขั้นที่บันทึกผลแล้ว และผูกกับชื่อคน', () => {
+  const app = school();
+  // ชีตที่ติดตั้งก่อนมีลายเซ็นไม่มีแท็บนี้
+  delete app.google.books.book.sheets['ลายเซ็น'];
+  const png = (n) => 'data:image/png;base64,iVBORw0KGgo' + n;
+  const { no, key } = send(app);
+  const signs = () => app.run('getDocument', no, key).signatures;
+  const { recorders, approvers } = app.run('staffLoad', app.full);
+  const named = approvers.map((x) => ({ ...x, person: 'คุณ ' + x.id }));
+  const save = (x) => app.run('staffSaveSettings', app.full, { announcement: '', recorders, approvers: named, ...x });
+  assert.deepEqual(signs(), {}, 'ยังไม่มีแท็บก็เปิดใบได้');
+  assert.throws(() => app.run('staffSaveSettings', app.full, { announcement: '', recorders, approvers, signatures: { S01: png('A') } }), /ใส่ชื่อ/);
+  assert.throws(() => save({ signatures: { S01: 'data:image/svg+xml;base64,AAAA' } }), /ลายเซ็นไม่ถูกต้อง/);
+  assert.throws(() => save({ signatures: { S01: png('A'.repeat(46000)) } }), /ใหญ่เกินไป/);
+  assert.throws(() => app.run('staffSaveSettings', app.building, { signatures: { S01: png('A') } }), /เฉพาะสิทธิ์เต็ม/);
+  save({ checker: 'ผู้ตรวจ', signatures: { CHECK: png('C'), S01: png('A'), S02: png('B') } });
+  assert.deepEqual(signs(), {}, 'ขั้นที่ยังรอไม่มีลายเซ็น');
+  app.pass(app.building, no);
+  assert.deepEqual(signs(), { CHECK: png('C') });
+  app.decide(app.full, no);
+  assert.deepEqual(signs(), { CHECK: png('C'), S01: png('A') });
+  // เปลี่ยนคน: คนใหม่ไม่ได้ลายเซ็นของคนเดิม ใบเก่ายังเหมือนเดิม
+  save({ approvers: named.map((x) => (x.id === 'S01' ? { ...x, person: 'คนใหม่' } : x)) });
+  assert.deepEqual(Object.keys(app.run('staffLoad', app.full).signatures).sort(), ['CHECK', 'S02']);
+  assert.equal(signs().S01, png('A'));
+  save({ signatures: { S01: '' } });
+  assert.deepEqual(signs(), { CHECK: png('C') });
+  for (const t of [app.building, app.av, app.exec]) assert.equal(app.run('staffLoad', t).signatures, null);
+  for (const out of [app.run('getMyRequests', ME), app.run('getBoard', '2026-12-01', '2026-12-31'), app.run('staffLoad', app.building)]) assert.ok(!JSON.stringify(out).includes('iVBOR'));
+  assert.ok(!JSON.stringify(app.sheet('ประวัติ').rows).includes('iVBOR'));
+  app.run('staffUndo', app.full, no, app.get(no).updatedAt);
+  app.run('staffUndo', app.full, no, app.get(no).updatedAt);
+  assert.deepEqual(signs(), {}, 'ย้อนผลแล้วลายเซ็นหายไป');
+});
+
 test('ผู้บริหารดูได้อย่างเดียว ไม่ได้รหัสเอกสารหรือรายชื่อเจ้าหน้าที่', () => {
   const app = school();
   const { no } = send(app);

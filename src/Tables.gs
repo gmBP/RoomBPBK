@@ -143,7 +143,23 @@ function staffSaveStaff_(token, input) {
   });
 }
 
-/** input = { announcement, recorders, checker, approvers } ลำดับใน approvers คือลำดับการอนุมัติ มีผลกับคำขอใหม่เท่านั้น */
+/** ลายเซ็นของผู้ที่อยู่ในแต่ละขั้นตอนนี้ { รหัสขั้น: รูป } */
+function currentSignatures_() {
+  const checker = checker_();
+  const people = approvers_().concat({ id: CHECK_ID, person: checker.name || checker.first });
+  return signatures_().reduce((o, x) => { if (people.some((p) => p.id === x.id && p.person === x.person)) o[x.id] = x.data; return o; }, {});
+}
+
+/** รูปต้องย่อและตัดพื้นหลังมาแล้วจากหน้าเว็บ ช่องในชีตเก็บได้ 50,000 ตัวอักษร */
+function checkSignature_(data) {
+  if (data && (typeof data !== 'string' || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(data) || data.length > 45000)) throw userError_('รูปลายเซ็นไม่ถูกต้องหรือใหญ่เกินไป');
+  return data || '';
+}
+
+/**
+ * input = { announcement, recorders, checker, approvers, signatures } ลำดับใน approvers คือลำดับการอนุมัติ มีผลกับคำขอใหม่เท่านั้น
+ * signatures = { รหัสขั้น: รูป } เฉพาะที่เปลี่ยน รูปว่าง = ลบ
+ */
 function staffSaveSettings_(token, input) {
   const me = requireStaff_(token, [ROLE.FULL]);
   const next = { announcement: text_(input.announcement, 'ประกาศ', 300), recorders: oneOf_(input.recorders, RECORDERS, 'ผู้บันทึกผล') };
@@ -158,6 +174,12 @@ function staffSaveSettings_(token, input) {
     id: String(x.id || ''), name: text_(x.name, 'ชื่อขั้นอนุมัติ', 60, true), short: text_(x.short, 'ชื่อย่อ', 16, true),
     person: text_(x.person, 'ชื่อผู้อนุมัติ', 100), email: x.email ? checkEmail_(x.email) : '', active: inUse_(x.active),
   }));
+  const signed = Object.keys(input.signatures || {}).map((id) => {
+    const person = id === CHECK_ID ? next.checker || checker_().first : (rows.find((x) => x.id === id) || {}).person;
+    const data = checkSignature_(input.signatures[id]);
+    if (data && !person) throw userError_('กรุณาใส่ชื่อของผู้ที่จะอัปโหลดลายเซ็นก่อน');
+    return { id: id, person: person, data: data, updatedAt: now_() };
+  });
   withLock_(() => {
     const before = read_('approvers');
     // รหัสเดิมต้องคงอยู่ เพราะคำขอที่ค้างอ้างถึงขั้นด้วยรหัส และรหัสที่ลบแล้วต้องไม่ถูกใช้ซ้ำ
@@ -168,5 +190,11 @@ function staffSaveSettings_(token, input) {
     replace_('approvers', rows);
     replace_('settings', Object.keys(next).map((key) => ({ key: key, value: next[key] })));
     log_('-', me.email, 'แก้ไขการตั้งค่า', rows.filter((x) => x.active === ACTIVE).map((x) => x.name + (x.person ? ' ' + x.person : '')).join(' → ') + ' | ' + next.recorders);
+    signed.forEach((x) => {
+      const old = signatures_(true).find((o) => o.id === x.id && o.person === x.person);
+      if (x.data) save_('signatures', Object.assign({ row: old && old.row }, x)); else if (old) clear_('signatures', [old]);
+      // ไม่เก็บรูปลงประวัติ
+      if (x.data || old) log_('-', me.email, x.data ? 'อัปโหลดลายเซ็น' : 'ลบลายเซ็น', x.person);
+    });
   });
 }

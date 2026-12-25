@@ -368,6 +368,56 @@ async function cancelRequest(r) {
 function sendScreen(r) {
   chooseFile('image/jpeg,image/png', (file) => act(['กำลังส่งภาพ'], 'แนบภาพไม่สำเร็จ', 'แนบภาพแล้ว', async () => { await openImage(file); return api('staffScreen', r.no, await upload(file)); }, () => open(r.no)));
 }
+/** รูปลายเซ็น: ลบพื้นกระดาษให้ใส ตัดขอบ แล้วย่อให้พอดีช่องในชีต */
+async function signaturePicture(file) {
+  const image = await openImage(file);
+  const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) });
+  const k = Math.min(1, 1200 / Math.max(image.width, image.height));
+  const full = canvas(image.width * k, image.height * k);
+  const { width: W, height: H } = full;
+  const ctx = full.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(image, 0, 0, W, H);
+  const px = ctx.getImageData(0, 0, W, H);
+  const d = px.data;
+  const light = (i) => d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
+  let clear = false;
+  for (let i = 3; i < d.length && !clear; i += 4) clear = d[i] < 128;
+  if (!clear) {
+    // แสงบนกระดาษไม่เท่ากันทั้งแผ่น จึงวัดสีกระดาษทีละช่อง
+    const size = Math.max(24, Math.ceil(Math.max(W, H) / 14));
+    const small = canvas(Math.ceil(W / size), Math.ceil(H / size));
+    const sc = small.getContext('2d');
+    for (let y = 0; y < small.height; y++) for (let x = 0; x < small.width; x++) {
+      const list = [];
+      for (let b = y * size; b < Math.min(H, (y + 1) * size); b += 3) for (let a = x * size; a < Math.min(W, (x + 1) * size); a += 3) list.push(light((b * W + a) * 4));
+      const g = Math.round(list.sort((m, n) => m - n)[Math.floor(list.length * 0.85)]);
+      sc.fillStyle = `rgb(${g},${g},${g})`;
+      sc.fillRect(x, y, 1, 1);
+    }
+    const paper = canvas(W, H).getContext('2d');
+    paper.drawImage(small, 0, 0, small.width * size, small.height * size);
+    const bg = paper.getImageData(0, 0, W, H).data;
+    for (let i = 0; i < d.length; i += 4) d[i + 3] = Math.round(255 * Math.min(1, Math.max(0, (0.88 - light(i) / Math.max(1, bg[i])) / 0.25)));
+    ctx.putImageData(px, 0, 0);
+  }
+  const rows = new Array(H).fill(0);
+  const cols = new Array(W).fill(0);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 90) { rows[y]++; cols[x]++; }
+  const edge = (list) => [list.findIndex((n) => n > 1), list.length - 1 - [...list].reverse().findIndex((n) => n > 1)];
+  const [top, bottom] = edge(rows);
+  const [left, right] = edge(cols);
+  if (top < 0 || left < 0) throw new Error('ไม่พบลายเซ็นในรูปนี้ กรุณาถ่ายหรือสแกนลายเซ็นบนกระดาษขาว');
+  const w = right - left + 1;
+  const h = bottom - top + 1;
+  for (let max = 420; max > 80; max *= 0.8) {
+    const s = Math.min(1, max / w, max / 2.6 / h);
+    const out = canvas(w * s, h * s);
+    out.getContext('2d').drawImage(full, left, top, w, h, 0, 0, out.width, out.height);
+    const data = out.toDataURL('image/png');
+    if (data.length <= 45000) return data;
+  }
+  throw new Error('ย่อรูปนี้ไม่สำเร็จ กรุณาเลือกรูปอื่น');
+}
 function chooseFile(accept, then) { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.onchange = () => i.files[0] && then(i.files[0]); i.click(); }
 
 // ---------- จองแทนผู้อื่น ----------

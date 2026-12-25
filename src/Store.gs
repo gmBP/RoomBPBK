@@ -60,6 +60,8 @@ const TABLE = {
   ]],
   units: ['อุปกรณ์รายชิ้น', [['code', 'รหัสชิ้น'], ['itemId', 'รหัสอุปกรณ์'], ['state', 'สถานะ'], ['note', 'หมายเหตุ'], ['updatedAt', 'แก้ไขล่าสุด']]],
   approvers: ['ขั้นอนุมัติ', [['id', 'รหัส'], ['name', 'ชื่อขั้น'], ['short', 'ชื่อย่อ'], ['person', 'ชื่อผู้อนุมัติ'], ['email', 'อีเมลแจ้งเตือน'], ['active', 'ใช้งาน']]],
+  // id = รหัสขั้น หรือ CHECK สำหรับเจ้าหน้าที่ขั้นที่ 2 เก็บคู่กับชื่อ เปลี่ยนคนแล้วใบเก่ายังใช้ลายเซ็นของคนเดิม
+  signatures: ['ลายเซ็น', [['id', 'รหัสขั้น'], ['person', 'ชื่อ'], ['data', 'ลายเซ็น'], ['updatedAt', 'แก้ไขล่าสุด']]],
   staff: ['เจ้าหน้าที่', [['email', 'อีเมล'], ['name', 'ชื่อ'], ['role', 'สิทธิ์']]],
   settings: ['ตั้งค่า', [['key', 'รายการ'], ['value', 'ค่า']]],
 };
@@ -70,6 +72,7 @@ const DEFAULT_SETTINGS = {
   recorders: RECORDERS[0], // ใครบันทึกผลแทนผู้อนุมัติได้
   checker: '', // ชื่อเจ้าหน้าที่ผู้ตรวจขั้นที่ 2
 };
+const CHECK_ID = 'CHECK'; // รหัสของเจ้าหน้าที่ขั้นที่ 2 ในแท็บลายเซ็น
 // หัวหน้างานของแต่ละส่วน อยู่ในขั้นที่ 3 เสมอ ชีตที่สร้างก่อนมีหัวหน้างานโสตฯ ใช้ค่าตั้งต้นนี้
 const HEADS = {
   building: { id: 'S01', name: 'หัวหน้างานอาคารสถานที่', short: 'หัวหน้างาน', active: ACTIVE },
@@ -88,11 +91,8 @@ function setup() {
     props.setProperty('SHEET_ID', book.getId());
   }
   const created = Object.keys(TABLE).filter((key) => {
-    const [name, columns] = TABLE[key];
-    if (book.getSheetByName(name)) return false;
-    const sheet = book.insertSheet(name);
-    sheet.getRange(1, 1, 1, columns.length).setNumberFormat('@').setValues([columns.map((c) => c[1])]).setFontWeight('bold');
-    sheet.setFrozenRows(1);
+    if (book.getSheetByName(TABLE[key][0])) return false;
+    addSheet_(book, key);
     return true;
   });
   // ใส่ข้อมูลตั้งต้นเฉพาะแท็บที่เพิ่งสร้าง ถ้าโรงเรียนลบรายการออกแล้ว รันซ้ำต้องไม่เพิ่มกลับมา
@@ -104,6 +104,24 @@ function setup() {
     ScriptApp.newTrigger('remindTomorrow').timeBased().everyDays(1).atHour(15).inTimezone(TZ).create();
   }
   console.log('ฐานข้อมูล: ' + book.getUrl());
+}
+
+function addSheet_(book, key) {
+  const [name, columns] = TABLE[key];
+  const sheet = book.insertSheet(name);
+  sheet.getRange(1, 1, 1, columns.length).setNumberFormat('@').setValues([columns.map((c) => c[1])]).setFontWeight('bold');
+  sheet.setFrozenRows(1);
+}
+
+/** แท็บลายเซ็นเพิ่มมาหลังติดตั้งระบบ สร้างให้เองเมื่อบันทึกครั้งแรก ไม่ต้องรัน setup ซ้ำ */
+function signatures_(create) {
+  const id = PropertiesService.getScriptProperties().getProperty('SHEET_ID');
+  const book = SpreadsheetApp.openById(id);
+  if (!book.getSheetByName(TABLE.signatures[0])) {
+    if (!create) return [];
+    addSheet_(book, 'signatures');
+  }
+  return read_('signatures');
 }
 
 function sheet_(key) {
