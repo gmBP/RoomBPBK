@@ -1,0 +1,186 @@
+// หน้าของครู: ภาพรวม ตารางห้อง จองห้อง คำขอของฉัน
+
+const KEYS = 'roombooking-keys'; // กุญแจของคำขอที่ส่งจากเครื่องนี้ ใช้เปิดใบอนุญาตและไฟล์แนบ
+const EMAIL = 'roombooking-email';
+const NAV = [['home', 'home', 'ภาพรวม'], ['calendar', 'cal', 'ตารางห้อง', 'ตาราง'], ['book', 'plus', 'จองห้อง'], ['mine', 'list', 'คำขอของฉัน', 'คำขอ']];
+const PARENT = { plan: 'book', detail: 'mine' };
+const me = { email: store.get(EMAIL) || '', rows: null, error: '' };
+let homeBoard = null;
+let from = 'mine'; // หน้าที่จะกลับไปจากรายละเอียดคำขอ
+const keyOf = (no) => (store.get(KEYS) || {})[no];
+
+/** คำขอของฉัน โหลดครั้งเดียวแล้วใช้ร่วมกันทุกหน้า */
+async function loadMine(again) {
+  if (!me.email) { me.rows = null; return; }
+  if (me.rows && !again) return;
+  me.error = '';
+  try { me.rows = await call('getMyRequests', me.email); } catch (e) { me.error = e.message; }
+}
+function setEmail(email) {
+  me.email = email.trim().toLowerCase();
+  me.rows = null;
+  if (me.email) store.set(EMAIL, me.email); else store.drop(EMAIL);
+  drawUser();
+}
+function drawUser() {
+  const p = store.get(PROFILE) || {};
+  const known = me.email && p.email && p.email.toLowerCase() === me.email;
+  drawWho(known ? p.firstName + ' ' + p.lastName : me.email || 'ผู้ใช้งาน', known ? p.position : me.email ? 'ครู' : 'เมนู', [
+    me.email ? '<button type="button" data-me="switch">เปลี่ยนผู้ใช้ในเครื่องนี้</button>' : '', '<a href="staff.html">สำหรับเจ้าหน้าที่และผู้บริหาร</a>']);
+  const b = $('[data-me]');
+  if (b) b.onclick = () => { setEmail(''); store.drop(PROFILE); store.drop(KEYS); go('home'); };
+}
+
+/** ตารางที่ทุกคนเห็น รวมคำขอของฉันเข้าไป ทำให้กดเปิดได้ และเห็นรายการที่ไม่อนุมัติเป็นสีแดง */
+async function board(a, b) {
+  const [data] = await Promise.all([call('getBoard', a, b), loadMine()]);
+  (me.rows || []).filter((r) => r.date >= a && r.date <= b).forEach((r) => {
+    const same = data.bookings.find((x) => x.roomId === r.roomId && x.date === r.date && x.startTime === r.startTime && x.title === r.title);
+    if (same) same.no = r.no;
+    else if (r.status === 'ไม่อนุมัติ') data.bookings.push({ roomId: r.roomId, date: r.date, startTime: r.startTime, endTime: r.endTime, title: r.title, state: 'no', items: [], no: r.no });
+  });
+  return data;
+}
+
+// ---------- ภาพรวม ----------
+const searchForm = () => {
+  let date = today();
+  if (clock() > '15:00') date = addDays(date, 1);
+  while ([0, 6].includes(weekday(date))) date = addDays(date, 1);
+  return `<form class="card" id="find"><h2>ค้นหาห้องว่าง</h2><div class="fields">${dateFields('date', date, undefined, ['f2 m4', 'f2 m4', 'f2 m4'])}
+    ${field('เวลาเริ่ม', select('startTime', TIMES, '09:00'), 'f2 m6')}${field('เวลาสิ้นสุด', select('endTime', TIMES, '12:00'), 'f2 m6')}${field('จำนวนคน', input('people', '', 'type="number" min="1" max="5000" inputmode="numeric" placeholder="ไม่ระบุ"'), 'f2')}
+    ${field('ประเภทห้อง', select('type', [['', 'ทุกประเภท'], ...ROOM_TYPES], ''), 'f8')}<button class="btn main f4">${icon('find')}ค้นหาห้องว่าง</button></div><div id="found" aria-live="polite"></div></form>`;
+};
+async function drawHome() {
+  if (!$('#today')) {
+    show('#home', `<div id="news"></div>${searchForm()}<div class="two"><div class="card" id="today"><p class="loading" role="status">กำลังโหลดตาราง</p></div><div class="card" id="pending"></div></div>`);
+    $('#find').onsubmit = find;
+  }
+  show('#kpis', [['door', 'ห้องว่างตอนนี้'], ['users', 'กำลังใช้งาน'], ['clock', 'คำขอรออนุมัติ'], ['ok', 'อนุมัติแล้ว']].map(([i, t]) => kpi('–', t, ' ', i)).join(''));
+  try { homeBoard = await board(today(), today()); } catch (e) { show('#today', note('no', esc(e.message)) + '<button type="button" class="btn" data-go="home">ลองอีกครั้ง</button>'); return; }
+  const b = homeBoard;
+  const states = b.rooms.map((r) => roomNow(b, r));
+  const busy = states.filter((s) => s.kind === 'busy');
+  const waiting = (me.rows || []).filter((r) => isWaiting(r) && !isOver(r));
+  const approved = (me.rows || []).filter((r) => r.status === 'อนุมัติแล้ว' && !isOver(r));
+  const usingToday = approved.filter((r) => r.date === today()).length;
+  show('#kpis', kpi(states.filter((s) => s.kind === 'free').length, 'ห้องว่างตอนนี้', 'จาก ' + b.rooms.length + ' ห้อง', 'door')
+    + kpi(busy.length, 'กำลังใช้งาน', busy.length ? 'ว่างอีกครั้ง ' + hm(busy.map((s) => s.until).sort()[0]) + ' น.' : 'ไม่มีห้องที่ใช้อยู่', 'users')
+    + kpi(waiting.length, 'คำขอรออนุมัติ', 'ของฉัน', 'clock') + kpi(approved.length, 'อนุมัติแล้ว', usingToday ? 'ใช้วันนี้ ' + usingToday + ' รายการ' : 'ของฉัน ที่ยังไม่ถึงวันใช้', 'ok'));
+  show('#news', b.announcement ? note('warn', '<b>ประกาศ:</b> ' + esc(b.announcement)) : '');
+  show('#today', `<div class="split"><div><h2>สถานะห้องวันนี้</h2><p class="mut">${dayLong(today())}</p></div><span class="nowmark">ตอนนี้ ${hm(clock())} น.</span></div>${lanesHtml(b, today(), { now: true })}<div class="split">${LEGEND}<button type="button" class="btn ghost" data-go="calendar">${icon('cal')}ดูทั้งสัปดาห์</button></div>`);
+  show('#pending', `<div class="split"><h2>รายการรอดำเนินการ</h2>${waiting.length ? pill('wait', waiting.length + ' รายการ') : ''}</div>${me.error ? note('no', esc(me.error)) : !me.email ? '<p class="mut">ใส่อีเมลโรงเรียนเพื่อดูสถานะคำขอของคุณ</p>' : waiting.slice(0, 3).map((r) => requestCard(r)).join('') || empty('ไม่มีคำขอที่รออยู่')}
+    <button type="button" class="btn wide" data-go="mine">${icon('list')}${me.email ? 'ดูคำขอทั้งหมด' : 'ดูคำขอของฉัน'}</button>`);
+}
+async function find(e) {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target));
+  const people = Number(f.people) || 0;
+  const wrong = f.endTime <= f.startTime ? 'เวลาสิ้นสุดต้องอยู่หลังเวลาเริ่ม' : f.date + ' ' + f.startTime < thaiNow() ? 'วันและเวลาที่เลือกผ่านไปแล้ว' : '';
+  if (wrong) { show('#found', note('no', wrong)); return; }
+  show('#found', '<p class="mut">กำลังค้นหา</p>');
+  try {
+    const b = await call('getBoard', f.date, f.date);
+    const rooms = b.rooms.filter((r) => (!f.type || r.type === f.type) && roomFor(b, r, f, people).ok);
+    show('#found', rooms.length ? `<div class="stack"><p><b>ว่าง ${rooms.length} ห้อง</b> ${dayFull(f.date)} ${span(f)} น.</p><div class="picks">${rooms.map((r) => `<button type="button" class="btn found" data-room="${r.id}"><span><b>${esc(r.name)}</b><small>${esc(r.type)} · ${r.seats} ที่นั่ง</small></span><span>จอง</span></button>`).join('')}</div></div>` : note('warn', 'ไม่มีห้องว่างในช่วงเวลานี้ ลองเปลี่ยนเวลาหรือจำนวนคน'));
+    $('#found').onclick = (x) => { const t = x.target.closest('[data-room]'); if (t) book({ ...f, people, roomId: t.dataset.room }); };
+  } catch (x) { show('#found', note('no', esc(x.message))); }
+}
+
+// ---------- จองห้อง ----------
+const planOpen = (opts) => { showPage('plan', 'book'); plannerPage($('#plan'), opts); };
+function book(preset) {
+  bookingForm($('#book'), {
+    load: (a, b) => call('getBoard', a, b), submit: (input) => call('submitRequest', input), photos, plan: planOpen, back: () => showPage('book'),
+    done: (sent, email) => {
+      store.set(KEYS, { ...store.get(KEYS), [sent.no]: sent.key });
+      setEmail(email);
+      $('#book').innerHTML = '';
+      open(sent.no, 'mine');
+    },
+  }, preset);
+  go('book');
+}
+let photoList;
+const photos = () => (photoList = photoList || call('getPhotos').catch((e) => { photoList = null; throw e; }));
+
+// ---------- คำขอของฉัน ----------
+const FILTERS = [['', 'ทั้งหมด', () => true], ['wait', 'รออนุมัติ', (r) => isWaiting(r)], ['ok', 'อนุมัติแล้ว', (r) => r.status === 'อนุมัติแล้ว' && !isOver(r)], ['no', 'ไม่อนุมัติหรือยกเลิก', (r) => !isLive(r)], ['done', 'เสร็จสิ้น', (r) => r.status === 'อนุมัติแล้ว' && isOver(r)]];
+let filter = '';
+async function drawMine() {
+  const box = $('#mine');
+  if (!me.email) {
+    show(box, `<form class="card login"><h1>คำขอของฉัน</h1><p>ใส่อีเมลโรงเรียนที่ใช้ตอนจอง ระบบจะจำไว้ในเครื่องนี้</p>${field('อีเมลโรงเรียน', input('email', '', 'type="email" autocomplete="email" placeholder="name@bp-school.ac.th" required'))}<button class="btn main big">ดูคำขอของฉัน</button></form>`);
+    $('form', box).onsubmit = (e) => { e.preventDefault(); setEmail(e.target.elements.email.value); drawMine(); };
+    return;
+  }
+  if (!me.rows) show(box, '<h1>คำขอของฉัน</h1><p class="loading" role="status">กำลังโหลดคำขอ</p>');
+  await loadMine(true);
+  const rows = me.rows || [];
+  const draw = () => {
+    const list = rows.filter(FILTERS.find((f) => f[0] === filter)[2]);
+    show(box, `<div class="split"><div><h1>คำขอของฉัน</h1><p class="mut">${esc(me.email)}</p></div><button type="button" class="btn main" data-go="book">${icon('plus')}จองห้อง</button></div>
+      <div class="chips" role="group" aria-label="กรองตามสถานะ">${FILTERS.map(([k, t, test]) => `<button type="button" data-filter="${k}" class="${filter === k ? 'on' : ''}" aria-pressed="${filter === k}">${t} ${rows.filter(test).length}</button>`).join('')}</div>
+      <div class="card">${me.error ? note('no', esc(me.error)) : requestTable(list, false, (r) => permit(r) || `<button type="button" class="btn" data-open="${esc(r.no)}">ดูรายละเอียด</button>`)}</div>`);
+    $$('[data-filter]', box).forEach((b) => { b.onclick = () => { filter = b.dataset.filter; draw(); $(`[data-filter="${filter}"]`, box).focus(); }; });
+  };
+  draw();
+}
+const permit = (r, main) => (r.status === 'อนุมัติแล้ว' && keyOf(r.no) ? `<a class="btn ${main ? 'main wide' : ''}" href="doc.html#no=${encodeURIComponent(r.no)}&k=${encodeURIComponent(keyOf(r.no))}" target="_blank" rel="noopener">${icon('get')}ใบอนุญาต</a>` : '');
+
+async function open(no, back) {
+  if (back) from = back;
+  showPage('detail', PARENT.detail);
+  const box = $('#detail');
+  const top = `<button type="button" class="btn ghost back" data-go="${from}">${icon('left')}กลับ</button>`;
+  show(box, top + '<p class="loading" role="status">กำลังโหลดคำขอ</p>');
+  await loadMine(true);
+  const r = (me.rows || []).find((x) => x.no === no);
+  if (!r) { show(box, top + note('no', esc(me.error || 'ไม่พบคำขอนี้'))); return; }
+  const key = keyOf(no);
+  const canSend = key && isLive(r) && !isOver(r) && r.screen;
+  show(box, `${top}<div class="split"><div><p class="mut">${esc(r.no)}</p><h1>${esc(r.title)}</h1></div>${statusPill(r)}</div>
+    ${r.status === 'ไม่อนุมัติ' ? `<div>${note('no', 'คำขอนี้ไม่ผ่าน' + (r.reason ? ' เหตุผล: ' + esc(r.reason) : ''))}</div>` : ''}
+    <div class="two even"><div class="stack"><div class="card"><h2>ลำดับการอนุมัติ</h2>${timelineHtml(r)}</div></div><div class="stack">
+      <div class="card"><h2>รายละเอียด</h2>${infoHtml(r, homeBoard && homeBoard.rooms.find((x) => x.id === r.roomId), !!key)}${permit(r, true)}
+        ${canSend ? `<button type="button" class="btn wide" id="sendScreen">${icon('clip')}${r.screenFile ? 'เปลี่ยนภาพขึ้นจอ' : 'แนบภาพขึ้นจอ'}</button>` : ''}
+        ${!key ? '<p class="mut">คำขอนี้ส่งจากเครื่องอื่น เปิดไฟล์แนบและใบอนุญาตได้จากลิงก์ในอีเมลแจ้งผล</p>' : ''}</div>
+      <div class="card"><h2>อุปกรณ์</h2>${gearHtml(r)}</div>
+      ${isLive(r) && !isOver(r) ? '<p class="mut">ต้องการแก้ไขหรือยกเลิก กรุณาติดต่อเจ้าหน้าที่อาคารสถานที่</p>' : `<button type="button" class="btn" id="again">${icon('copy')}จองห้องนี้อีกครั้ง</button>`}</div></div>`);
+  box.onclick = (e) => {
+    const f = e.target.closest('[data-file]');
+    if (f) openFile(() => call('getFile', r.no, key, f.dataset.file === 'screen' ? 'screen' : Number(f.dataset.file)));
+    if (e.target.closest('[data-plan]')) openPlan(r);
+  };
+  if ($('#again')) $('#again').onclick = () => book({ roomId: r.roomId, startTime: r.startTime, endTime: r.endTime, people: r.people });
+  if ($('#sendScreen')) $('#sendScreen').onclick = () => {
+    const i = document.createElement('input');
+    i.type = 'file';
+    i.accept = 'image/jpeg,image/png';
+    i.onchange = () => i.files[0] && saving(['กำลังส่งภาพ', 'กำลังแจ้งโสตฯ ทางอีเมล'], 'ส่งภาพไม่สำเร็จ', async () => {
+      if (i.files[0].size > 10 * 1024 * 1024) throw new Error('ภาพต้องไม่เกิน 10 MB');
+      await openImage(i.files[0]);
+      const { mailed } = await call('sendScreen', r.no, key, await upload(i.files[0]));
+      return { title: 'ส่งภาพแล้ว', text: mailed ? 'แจ้งโสตฯ แล้ว' : MAIL_FAILED, go: () => open(no) };
+    });
+    i.click();
+  };
+}
+
+// ---------- เปลี่ยนหน้า ----------
+const calendar = calendarPage($('#calendar'), { load: board, canBook: true, book: (roomId, date) => book({ roomId, date }) });
+const DRAW = { home: drawHome, calendar: () => calendar.draw(), mine: drawMine };
+function go(page) {
+  if (page === 'book' && !$('#book').innerHTML) { book({}); return; } // กรอกค้างไว้ต้องไม่หายเมื่อสลับเมนู
+  showPage(page, PARENT[page]);
+  if (DRAW[page]) DRAW[page]();
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-go],[data-open]');
+  if (!b) return;
+  if (b.dataset.go) go(b.dataset.go);
+  else open(b.dataset.open, $('main > section:not([hidden])').id);
+});
+drawNav(NAV, go);
+drawUser();
+go('home');

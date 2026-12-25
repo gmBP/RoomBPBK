@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "start": "node test/server.js",
+    "demo": "node tools/build-demo.js",
+    "bundle": "node tools/bundle.js"
+  }
+}

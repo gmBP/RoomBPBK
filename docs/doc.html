@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>ใบอนุญาตใช้ห้อง</title>
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Prompt:wght@600&family=Sarabun:wght@400;700&display=swap">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="doc.css">
+</head>
+<body class="paper">
+<div class="tools noprint"><button type="button" class="btn main" id="print">พิมพ์ หรือบันทึกเป็น PDF</button><span class="mut">เลือกกระดาษ A4 และปิดหัวท้ายกระดาษของเบราว์เซอร์</span></div>
+<div id="msg" role="status"><p class="loading">กำลังโหลดเอกสาร</p></div>
+<div class="sheetbox"><main id="a4" class="a4" hidden></main></div>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script src="layout.js"></script>
+<script src="doc.js"></script>
+</body>
+</html>

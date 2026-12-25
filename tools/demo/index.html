@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ตัวอย่างระบบจองห้อง</title>
+<meta name="claude:search" content="A clickable demo of a Thai school room-booking system. Switch between teacher, building staff, audio-visual staff, full-rights staff and executive views, send a booking, build a seating plan, approve it step by step and read the notification emails. All data is made up and resets on reload.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600&display=swap">
+<style>
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); background: #CFE3E5; color: #14292F; font: 400 15px/1.5 'Noto Sans Thai', Tahoma, sans-serif; }
+.top { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; padding: 7px 14px; background: #fff; border-bottom: 1px solid #B9D0D3; }
+.top p { margin: 0; color: #48606A; font-size: 14px; }
+label { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+select, button { min-height: 44px; border: 1px solid #8FA9AD; border-radius: 10px; background: #fff; color: #0C3D52; font: 600 15px/1.4 'Noto Sans Thai', Tahoma, sans-serif; padding: 6px 12px; cursor: pointer; }
+button:hover { background: #EFFBFD; } button.on { background: #0C3D52; color: #fff; }
+:focus-visible { outline: 3px solid #E09A12; outline-offset: 2px; }
+.end { margin-left: auto; display: flex; gap: 8px; }
+#stage { position: relative; min-height: 0; } #stage iframe { display: block; border: 0; width: 100%; height: 100%; margin: auto; background: #F4F9FA; } #stage.phone > iframe { width: 390px; }
+#say { position: absolute; z-index: 3; left: 50%; bottom: 100px; transform: translateX(-50%); width: min(460px, calc(100% - 32px)); padding: 12px 16px; border-radius: 12px; background: #0C3D52; color: #fff; text-align: center; }
+aside { position: absolute; z-index: 2; inset: 0 0 0 auto; width: min(460px, 100%); overflow: auto; padding: 16px; background: #fff; border-left: 1px solid #B9D0D3; box-shadow: -10px 0 30px rgba(12, 61, 82, .2); }
+aside header { display: flex; justify-content: space-between; align-items: center; } h2 { margin: 0; font-size: 19px; color: #0C3D52; }
+details { border-bottom: 1px solid #D8E6E7; padding: 10px 0; } summary { cursor: pointer; font-weight: 600; } summary span { display: block; font-weight: 400; font-size: 14px; color: #48606A; } pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 8px 0 0; }
+#paper { position: absolute; z-index: 2; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); background: #DFE9EB; } #paper button { margin: 8px 14px; justify-self: start; }
+@media (max-width: 800px) { .top { padding: 6px 10px; } .top p, #size { display: none; } label span { display: none; } .end { margin-left: auto; } }
+</style>
+</head>
+<body>
+<div class="top">
+  <label><span>ลองใช้ในบทบาท</span><select id="role"><option value="teacher">ครู</option><option value="full">เจ้าหน้าที่สิทธิ์เต็ม</option><option value="building">อาคารสถานที่</option><option value="av">โสตฯ</option><option value="exec">ผู้บริหาร</option></select></label>
+  <p>ข้อมูลสมมติทั้งหมด หายเมื่อโหลดหน้าใหม่ และไม่มีการส่งอีเมลจริง</p>
+  <div class="end"><button type="button" id="size" aria-pressed="false">ดูแบบมือถือ</button><button type="button" id="mail">อีเมล <b id="count">0</b></button></div>
+</div>
+<div id="stage"><iframe id="view" title="ระบบจองห้อง"></iframe>
+  <div id="paper" hidden><button type="button">ปิดเอกสาร</button><iframe title="ใบอนุญาตใช้ห้อง"></iframe></div>
+  <aside id="mails" hidden aria-label="อีเมลที่ระบบส่ง"><header><h2>อีเมลที่ระบบจะส่ง</h2><button type="button">ปิด</button></header><p>แสดงเฉพาะที่เกิดจากการลองใช้ครั้งนี้</p><div></div></aside>
+  <div id="say" role="status" hidden></div></div>
+<script src="google.js"></script>
+<script src="backend.js"></script>
+<script src="sample.js"></script>
+<script src="host.js"></script>
+</body>
+</html>
