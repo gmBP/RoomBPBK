@@ -34,7 +34,7 @@ function staffBox(r) {
   const all = (pick) => [...new Set(parts.map(pick).filter(Boolean))];
   const notes = all((x) => x.note).map((x) => `<div class="sm">${esc(x)}</div>`).join('');
   return opinion('ความเห็นเจ้าหน้าที่ผู้รับผิดชอบ', tick(!no && parts.every((x) => x.state === 'ok'), 'ว่าง') + tick(no, 'ไม่ว่าง') + notes,
-    sign(all((x) => x.person || x.by).join(' / '), 'เจ้าหน้าที่สำนักงานกลุ่มการบริหารทั่วไป', all((x) => x.at).sort().pop()));
+    sign(all((x) => x.person || x.by).join(' / '), 'เจ้าหน้าที่สำนักงาน', all((x) => x.at).sort().pop()));
 }
 /** แถวแรกมีสามช่องเสมอตามแบบฟอร์ม งานที่คำขอไม่ได้ใช้เว้นว่างไว้และบอกว่าไม่ต้องลงชื่อ */
 const HEADS = [['S01', 'building', 'หัวหน้างานอาคารสถานที่'], ['AV', 'av', 'หัวหน้างานโสตฯ']];
