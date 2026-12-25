@@ -132,9 +132,10 @@ function requireStaff_(token, roles) {
   if (!row) throw Object.assign(userError_('กรุณาเข้าส่วนเจ้าหน้าที่อีกครั้ง'), { signIn: true });
   // สิทธิ์ที่พิมพ์ผิดในชีตให้ถือเป็นดูอย่างเดียว
   const me = { email: email, name: row.name || email.split('@')[0], role: ROLES.indexOf(row.role) < 0 ? ROLE.VIEWER : row.role };
-  if (roles && roles.indexOf(me.role) < 0) throw userError_(me.role === ROLE.VIEWER ? 'บัญชีนี้ดูได้อย่างเดียว' : 'รายการนี้ทำได้เฉพาะ' + roles.join('หรือ'));
+  if (roles && roles.indexOf(me.role) < 0) throw userError_(me.role === ROLE.VIEWER ? 'บัญชีนี้ดูได้อย่างเดียว' : 'รายการนี้ทำได้เฉพาะ' + roles.map((x) => (x === ROLE.BUILDING ? 'เจ้าหน้าที่ผู้ตรวจ' : x)).join('หรือ'));
   return me;
 }
 
-const canCheck_ = (me, section) => me.role === ROLE.FULL || me.role === SECTION[section];
+/** ดูแลงานของส่วนนี้: จัดการอุปกรณ์ เตรียมงาน และรับแจ้งเตือน */
+const worksOn_ = (me, section) => CHECKERS.indexOf(me.role) >= 0 || (section === 'av' && me.role === ROLE.AV);
 const recorderRoles_ = () => (settings_().recorders === RECORDERS[1] ? [ROLE.FULL] : [ROLE.BUILDING, ROLE.FULL]);

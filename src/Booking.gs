@@ -100,7 +100,7 @@ function checkNotPast_(r) {
   if ((new Date(r.date) - new Date(now.slice(0, 10))) / 86400000 > DAYS_AHEAD) throw userError_('จองล่วงหน้าได้ไม่เกิน 1 ปี');
 }
 
-/** ส่วนที่ต้องตรวจคำขอนี้ ส่วนที่ไม่เกี่ยวข้องจะถูกข้ามและไม่ได้รับแจ้งเตือน */
+/** ส่วนที่เกี่ยวข้องกับคำขอนี้ หัวหน้าของส่วนที่ไม่เกี่ยวข้องจะถูกข้ามและไม่ได้รับแจ้งเตือน */
 function sectionsFor_(r, room) {
   const need = {};
   need[room.section] = true;
@@ -137,7 +137,7 @@ function createRequest_(input, me) {
       r.screenFile = screenFile.length ? fileRow_(screenFile[0]) : null;
       r.sections = sectionsFor_(r, room).reduce((o, k) => { o[k] = { state: 'wait' }; return o; }, {});
       // จำลำดับอนุมัติไว้กับคำขอ ถ้าแก้ลำดับภายหลัง คำขอที่ส่งไปแล้วยังเดินตามลำดับเดิม
-      r.steps = read_('approvers').filter((x) => x.active !== INACTIVE).map((x) => ({ id: x.id, name: x.name, short: x.short || x.name, state: 'wait' }));
+      r.steps = approvers_().filter((x) => x.active !== INACTIVE && (!x.section || r.sections[x.section])).map(newStep_);
       r.no = nextNumber_();
       r.createdAt = r.updatedAt = now_();
       r.status = status_(r);
@@ -149,9 +149,26 @@ function createRequest_(input, me) {
     throw e;
   }
   const mailed = mailRequester_(r, 'ได้รับคำขอใช้ห้อง', me ? 'เจ้าหน้าที่จองห้องให้ท่านแล้ว อยู่ระหว่างตรวจสอบ' : 'ได้รับคำขอใช้ห้องของท่านแล้ว');
-  Object.keys(r.sections).forEach((k) => mailSection_(k, r, 'คำขอใช้ห้องใหม่', 'มีคำขอใหม่ที่' + SECTION[k] + 'ต้องตรวจ'));
+  mailStaff_(r, 'คำขอใช้ห้องใหม่', 'มีคำขอใหม่รอเจ้าหน้าที่ตรวจ');
   // รหัสของคำขอให้เฉพาะเครื่องที่ส่ง getMyRequests ต้องไม่ส่งรหัสนี้ เพราะใครก็พิมพ์อีเมลของผู้อื่นได้
   return { no: r.no, mailed: mailed, key: docKey_(r), sections: Object.keys(r.sections).map((k) => SECTION[k]) };
+}
+
+/** ผู้อนุมัติตามลำดับ หัวหน้างานของสองส่วนมาก่อนเสมอและมี section บอกว่าอนุมัติเฉพาะคำขอที่ใช้ส่วนนั้น */
+function approvers_() {
+  const rows = read_('approvers').map(clean_);
+  const keys = Object.keys(HEADS);
+  return keys.map((k) => Object.assign({ person: '', email: '' }, HEADS[k], rows.find((x) => x.id === HEADS[k].id), { section: k }))
+    .concat(rows.filter((x) => !keys.some((k) => HEADS[k].id === x.id)));
+}
+function newStep_(x) {
+  return Object.assign({ id: x.id, name: x.name, short: x.short || x.name, state: 'wait' }, x.section ? { section: x.section } : {});
+}
+/** ขั้นที่รออยู่ตอนนี้ หัวหน้างานสองส่วนรอพร้อมกันได้ ใครอนุมัติก่อนก็ได้ */
+function waitingSteps_(r) {
+  const first = r.steps.find((s) => s.state === 'wait');
+  if (!first || !first.section) return first ? [first] : [];
+  return r.steps.filter((s) => s.section && s.state === 'wait');
 }
 
 /** สถานะคำนวณจากผลของแต่ละขั้นเสมอ */
@@ -173,7 +190,7 @@ function getBoard_(from, to) {
   return {
     now: now_(),
     announcement: settings.announcement,
-    steps: read_('approvers').filter((x) => x.active !== INACTIVE).map((x) => ({ name: x.name, short: x.short || x.name })),
+    steps: approvers_().filter((x) => x.active !== INACTIVE).map((x) => ({ name: x.name, short: x.short || x.name, section: x.section })),
     rooms: read_('rooms').map(clean_),
     closures: read_('closures').filter((c) => c.endDate >= today_() || c.endDate >= from).map(clean_),
     items: stock_().filter((i) => i.active !== INACTIVE)
@@ -192,22 +209,19 @@ function getPhotos_() { return read_('photos').map(clean_); }
 const REQUESTER_FIELDS = ['no', 'createdAt', 'status', 'title', 'kind', 'detail', 'roomId', 'roomName', 'date', 'startTime', 'endTime', 'people', 'setup',
   'layout', 'items', 'screen', 'screenAt', 'sections', 'steps', 'reason'];
 
-/** ชื่อเจ้าหน้าที่ผู้รับผิดชอบขั้นที่ 2 { building, av } ถ้าไม่ได้ตั้งไว้ใช้คนแรกในรายชื่อเจ้าหน้าที่ของส่วนนั้น */
-function checkers_() {
-  const settings = settings_();
+/** ชื่อเจ้าหน้าที่ผู้ตรวจขั้นที่ 2 ถ้าไม่ได้ตั้งไว้ใช้คนแรกในรายชื่อที่ตรวจได้ */
+function checker_() {
   const staff = read_('staff');
-  return { building: settings.checkerBuilding, av: settings.checkerAv, first: Object.keys(SECTION).reduce((o, k) => {
-    o[k] = (staff.find((x) => x.role === SECTION[k]) || {}).name || '';
-    return o;
-  }, {}) };
+  const first = staff.find((x) => x.role === ROLE.BUILDING) || staff.find((x) => x.role === ROLE.FULL) || {};
+  return { name: settings_().checker, first: first.name || '' };
 }
 /** คืนฟังก์ชันที่ใส่ชื่อผู้รับผิดชอบให้ขั้นที่ยังรอ ขั้นที่บันทึกผลแล้วใช้ชื่อที่จำไว้ตอนนั้น */
 function namePending_() {
-  const names = checkers_();
-  const approvers = read_('approvers');
+  const checker = checker_();
+  const approvers = approvers_();
   const wait = (x, person) => (x.state === 'wait' ? Object.assign({}, x, { person: person || '' }) : x);
   return (r) => ({
-    sections: Object.keys(r.sections || {}).reduce((o, k) => { o[k] = wait(r.sections[k], names[k] || names.first[k]); return o; }, {}),
+    sections: Object.keys(r.sections || {}).reduce((o, k) => { o[k] = wait(r.sections[k], checker.name || checker.first); return o; }, {}),
     steps: (r.steps || []).map((s) => wait(s, (approvers.find((x) => x.id === s.id) || {}).person)),
   });
 }

@@ -15,7 +15,7 @@ function staffLoad_(token) {
     now: now_(),
     me: Object.assign({ owner: isOwner_(me.email), password: mine ? (mine.given ? 'given' : 'own') : 'none' }, me),
     can: {
-      building: canCheck_(me, 'building'), av: canCheck_(me, 'av'), manage: manage,
+      check: CHECKERS.indexOf(me.role) >= 0, building: worksOn_(me, 'building'), av: worksOn_(me, 'av'), manage: manage,
       record: recorderRoles_().indexOf(me.role) >= 0, book: !viewer,
     },
     requests: read_('requests').reverse().map((r) => Object.assign(clean_(r), named(r), {
@@ -29,10 +29,10 @@ function staffLoad_(token) {
     announcement: settings.announcement,
     recorders: settings.recorders,
     recorderChoices: RECORDERS,
-    checkers: checkers_(),
+    checker: checker_(),
     // ชื่อและอีเมลผู้อนุมัติเห็นเฉพาะคนที่แก้ได้
-    approvers: read_('approvers').map((x) => (manage ? clean_(x) : { id: x.id, name: x.name, short: x.short, person: x.person, active: x.active })),
-    owners: ['building', 'av'].reduce((o, k) => { o[k] = staff.filter((x) => x.role === SECTION[k] || x.role === ROLE.FULL).map((x) => x.name || x.email); return o; }, {}),
+    approvers: approvers_().map((x) => (manage ? x : { id: x.id, name: x.name, short: x.short, person: x.person, active: x.active, section: x.section })),
+    owners: ['building', 'av'].reduce((o, k) => { o[k] = staff.filter((x) => worksOn_(x, k)).map((x) => x.name || x.email); return o; }, {}),
     staff: manage ? staff.map((x) => Object.assign(clean_(x), isOwner_(me.email) ? { hasPassword: !!password_(x.email.toLowerCase()) } : {})) : null,
     history: viewer ? [] : history.filter((h) => h.no !== '-').slice(-60).reverse().map((h) => ({ at: h.at, no: h.no, action: h.action, detail: h.detail.slice(0, 200) })),
   };
@@ -60,27 +60,27 @@ function change_(no, seen, me, change) {
 function reason_(input, label) { return text_([input.reason, input.note].filter(Boolean).join(': '), label || 'เหตุผล', 500, true); }
 
 /**
- * ขั้นที่ 2 บันทึกผลของส่วนเดียวหรือทั้งสองส่วนพร้อมกัน
+ * ขั้นที่ 2 เจ้าหน้าที่คนเดียวบันทึกผลทุกส่วนที่คำขอใช้ในครั้งเดียว
  * input = { updatedAt, note, building: { ok, roomId, owner, given, reason }, av: { ok, owner, given, reason } }
  */
 function staffCheck_(token, no, input) {
-  const me = requireStaff_(token, [ROLE.BUILDING, ROLE.AV, ROLE.FULL]);
+  const me = requireStaff_(token, CHECKERS);
   const parts = Object.keys(SECTION).filter((k) => input[k]);
   if (!parts.length) throw userError_('กรุณาเลือกผลตรวจ');
-  parts.forEach((k) => { if (!canCheck_(me, k)) throw userError_('ท่านบันทึกผลแทน' + SECTION[k] + 'ไม่ได้'); });
   const note = text_(input.note, 'หมายเหตุ', 500);
   const r = change_(no, input.updatedAt, me, (r) => {
     if (r.status !== STATUS.CHECK) throw userError_('คำขอนี้ไม่ได้อยู่ในขั้นตรวจของเจ้าหน้าที่');
     const requests = read_('requests');
-    const people = namePending_()(r).sections;
+    const checker = checker_();
+    const done = (k, x) => Object.assign(r.sections[k], { person: checker.name || checker.first, at: now_(), by: me.name, note: note }, x);
+    const missing = Object.keys(r.sections).find((k) => r.sections[k].state === 'wait' && !input[k]);
+    if (missing) throw userError_('กรุณาบันทึกผลของ' + SECTION[missing] + 'ด้วย ถ้าไม่เห็นช่องนี้ให้โหลดหน้าใหม่');
     parts.forEach((k) => {
       const part = input[k];
       const at = r.sections[k];
       if (!at) throw userError_('คำขอนี้ไม่มีงานของ' + SECTION[k]);
       if (at.state !== 'wait') throw userError_(SECTION[k] + 'บันทึกผลไปแล้ว');
-      Object.assign(at, { state: part.ok ? 'ok' : 'no', person: people[k].person, at: now_(), by: me.name, note: note, owner: text_(part.owner, 'ผู้ดูแลงาน', 100) });
-      // จำไว้ว่าผู้มีสิทธิ์เต็มบันทึกแทนส่วนใด
-      if (me.role !== SECTION[k]) at.proxy = true;
+      done(k, { state: part.ok ? 'ok' : 'no', owner: text_(part.owner, 'ผู้ดูแลงาน', 100) });
       if (!part.ok) {
         at.note = r.reason = reason_({ reason: part.reason, note: note }, 'เหตุผลที่จัดให้ไม่ได้');
         return;
@@ -88,26 +88,29 @@ function staffCheck_(token, no, input) {
       if (k === 'building' && part.roomId && part.roomId !== r.roomId) moveRoom_(r, find_('rooms', part.roomId, 'ห้องที่เลือก'), requests);
       give_(r, k, part.given || {}, requests);
     });
+    // ห้องที่ย้ายไปอาจมีอีกส่วนดูแล ผู้ตรวจคนเดียวกันเลือกห้องนั้นเองจึงถือว่าตรวจแล้ว
+    Object.keys(r.sections).filter((k) => r.sections[k].state === 'wait').forEach((k) => done(k, { state: 'ok' }));
     r.status = status_(r);
-    return ['ตรวจส่วน' + parts.map((k) => SECTION[k]).join('และ'), parts.map((k) => SECTION[k] + ': ' + (input[k].ok ? 'จัดให้ได้' : 'จัดให้ไม่ได้')).join(', ') + (note ? ' ' + note : '')];
+    return ['เจ้าหน้าที่ตรวจ', parts.map((k) => SECTION[k] + ': ' + (input[k].ok ? 'จัดให้ได้' : 'จัดให้ไม่ได้')).join(', ') + (note ? ' ' + note : '')];
   });
   const mailed = r.status === STATUS.REJECTED ? mailRequester_(r, 'ไม่อนุมัติคำขอใช้ห้อง', 'คำขอใช้ห้องของท่านไม่ได้รับอนุมัติ')
-    : r.status === STATUS.CHECK ? true : announce_(r, 'เจ้าหน้าที่ตรวจครบแล้ว');
-  // บอกอีกส่วน: ยังไม่ตรวจ = เหลือท่านส่วนเดียว, ไม่อนุมัติ = ไม่ต้องเตรียมแล้ว
-  Object.keys(r.sections).filter((k) => parts.indexOf(k) < 0).forEach((k) => {
-    if (r.status === STATUS.REJECTED) mailSection_(k, r, 'ยกเลิกงานเตรียมห้อง', 'อีกส่วนจัดให้ไม่ได้ คำขอนี้จึงไม่ได้รับอนุมัติ');
-    else if (r.sections[k].state === 'wait') mailSection_(k, r, 'รอ' + SECTION[k] + 'ตรวจ', 'อีกส่วนตรวจเสร็จแล้ว เหลือ' + SECTION[k]);
-  });
+    : announce_(r, 'เจ้าหน้าที่ตรวจแล้ว');
+  if (r.status === STATUS.REJECTED) mailStaff_(r, 'ยกเลิกงานเตรียมห้อง', 'เจ้าหน้าที่ตรวจแล้วจัดให้ไม่ได้ ไม่ต้องเตรียมงาน');
   return { mailed: mailed, status: statusText_(r) };
 }
 
-/** ย้ายห้อง ผังที่จัดไว้ใช้กับห้องใหม่ไม่ได้จึงล้างออก และถ้าห้องใหม่มีส่วนอื่นดูแล ส่วนนั้นต้องตรวจด้วย */
+/** ย้ายห้อง ผังที่จัดไว้ใช้กับห้องใหม่ไม่ได้จึงล้างออก และถ้าห้องใหม่มีส่วนอื่นดูแล หัวหน้าของส่วนนั้นต้องอนุมัติด้วย */
 function moveRoom_(r, room, requests) {
   checkRoom_(room, r, requests);
   r.roomId = room.id;
   r.roomName = room.name;
   r.layout = null;
-  if (!r.sections[room.section]) r.sections[room.section] = { state: 'wait' };
+  if (r.sections[room.section]) return;
+  r.sections[room.section] = { state: 'wait' };
+  const head = approvers_().find((x) => x.section === room.section);
+  if (head.active === INACTIVE || r.steps.some((s) => s.id === head.id)) return;
+  // หัวหน้าอาคารสถานที่อยู่แรกสุด หัวหน้าโสตฯ ต่อจากหัวหน้าอาคารสถานที่
+  r.steps.splice(room.section === 'av' ? r.steps.findIndex((s) => s.id === HEADS.building.id) + 1 : 0, 0, newStep_(head));
 }
 
 function give_(r, section, given, requests) {
@@ -118,11 +121,11 @@ function give_(r, section, given, requests) {
   });
 }
 
-/** แจ้งผู้ขอเมื่อคำขอเดินหน้า และเมื่ออนุมัติครบแจ้งส่วนที่ต้องเตรียมงานด้วย */
-function announce_(r, heading) {
-  mailApprover_(r);
+/** แจ้งผู้ขอเมื่อคำขอเดินหน้า และเมื่ออนุมัติครบแจ้งเจ้าหน้าที่ที่ต้องเตรียมงานด้วย told = ผู้อนุมัติที่รออยู่ได้รับแจ้งไปแล้ว */
+function announce_(r, heading, told) {
+  if (!told) mailApprover_(r);
   if (r.status !== STATUS.APPROVED) return mailRequester_(r, 'สถานะคำขอใช้ห้อง: ' + statusText_(r), heading);
-  Object.keys(r.sections).forEach((k) => mailSection_(k, r, 'อนุมัติแล้ว เตรียมงานได้', 'คำขอนี้อนุมัติครบทุกขั้นแล้ว'));
+  mailStaff_(r, 'อนุมัติแล้ว เตรียมงานได้', 'คำขอนี้อนุมัติครบทุกขั้นแล้ว');
   return mailRequester_(r, 'อนุมัติคำขอใช้ห้องแล้ว', 'คำขอใช้ห้องของท่านอนุมัติครบทุกขั้นแล้ว');
 }
 
@@ -132,16 +135,16 @@ function staffDecide_(token, no, input) {
   const note = text_(input.note, 'ความเห็น', 500);
   let step;
   const r = change_(no, input.updatedAt, me, (r) => {
-    step = r.steps.find((s) => s.state === 'wait');
-    if (r.status !== STATUS.WAIT || step.id !== input.stepId) throw userError_('คำขอนี้ไม่ได้อยู่ในขั้นที่ท่านบันทึก');
-    const row = read_('approvers').find((x) => x.id === step.id) || {};
+    step = waitingSteps_(r).find((s) => s.id === input.stepId);
+    if (r.status !== STATUS.WAIT || !step) throw userError_('คำขอนี้ไม่ได้อยู่ในขั้นที่ท่านบันทึก');
+    const row = approvers_().find((x) => x.id === step.id) || {};
     Object.assign(step, { state: input.ok === true ? 'ok' : 'no', at: now_(), by: me.name, person: row.person || '', note: note });
     if (step.state === 'no') step.note = r.reason = reason_(input, 'เหตุผลที่ไม่อนุมัติ');
     r.status = status_(r);
     return ['บันทึกผล' + step.name, (step.state === 'ok' ? 'อนุมัติ' : 'ไม่อนุมัติ') + (step.note ? ' ' + step.note : '')];
   });
-  if (r.status !== STATUS.REJECTED) return { mailed: announce_(r, step.name + 'เห็นชอบแล้ว'), status: statusText_(r) };
-  Object.keys(r.sections).forEach((k) => mailSection_(k, r, 'ยกเลิกงานเตรียมห้อง', step.name + 'ไม่อนุมัติคำขอนี้ ไม่ต้องเตรียมงาน'));
+  if (r.status !== STATUS.REJECTED) return { mailed: announce_(r, step.name + 'เห็นชอบแล้ว', !!step.section && waitingSteps_(r).some((s) => s.section)), status: statusText_(r) };
+  mailStaff_(r, 'ยกเลิกงานเตรียมห้อง', step.name + 'ไม่อนุมัติคำขอนี้ ไม่ต้องเตรียมงาน');
   return { mailed: mailRequester_(r, 'ไม่อนุมัติคำขอใช้ห้อง', 'คำขอใช้ห้องของท่านไม่ได้รับอนุมัติ'), status: statusText_(r) };
 }
 
@@ -153,17 +156,15 @@ function staffUndo_(token, no, seen) {
     if (r.status === STATUS.CANCELLED) {
       what = 'การยกเลิก';
     } else {
-      const step = r.steps.filter((s) => s.state !== 'wait').pop();
-      const checked = Object.keys(r.sections).filter((k) => r.sections[k].state !== 'wait').sort((a, b) => (r.sections[a].at < r.sections[b].at ? -1 : 1));
+      const step = r.steps.filter((s) => s.state !== 'wait').sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).pop();
+      const checked = Object.keys(r.sections).filter((k) => r.sections[k].state !== 'wait');
       if (step) {
         what = step.name;
-        r.steps[r.steps.indexOf(step)] = { id: step.id, name: step.name, short: step.short, state: 'wait' };
+        r.steps[r.steps.indexOf(step)] = newStep_(step);
       } else if (checked.length) {
-        const last = checked.pop();
-        if (!canCheck_(me, last)) throw userError_('ขั้นล่าสุดเป็นของ' + SECTION[last] + ' ให้ผู้มีสิทธิ์เต็มย้อนให้');
-        what = SECTION[last];
-        r.sections[last] = { state: 'wait' };
-        r.items.filter((i) => i.section === last).forEach((i) => { delete i.given; });
+        what = 'เจ้าหน้าที่ผู้ตรวจ';
+        checked.forEach((k) => { r.sections[k] = { state: 'wait' }; });
+        r.items.forEach((i) => { delete i.given; });
       } else throw userError_('คำขอนี้ยังไม่มีผลให้ย้อน');
     }
     const wasActive = isActive_(r);
@@ -203,7 +204,7 @@ function staffEdit_(token, no, input) {
     r.status = status_(r);
     return ['แก้ไขคำขอ', changes];
   });
-  Object.keys(r.sections).forEach((k) => mailSection_(k, r, 'แก้ไขคำขอใช้ห้อง', 'มีการแก้ไขคำขอนี้', changes));
+  mailStaff_(r, 'แก้ไขคำขอใช้ห้อง', 'มีการแก้ไขคำขอนี้', changes);
   return { mailed: mailRequester_(r, 'แก้ไขคำขอใช้ห้อง', 'เจ้าหน้าที่แก้ไขคำขอของท่าน', changes) };
 }
 
@@ -216,14 +217,14 @@ function staffCancel_(token, no, input) {
     r.reason = reason;
     return ['ยกเลิกคำขอ', reason];
   });
-  Object.keys(r.sections).forEach((k) => mailSection_(k, r, 'ยกเลิกงานเตรียมห้อง', 'คำขอนี้ถูกยกเลิก ไม่ต้องเตรียมงาน'));
+  mailStaff_(r, 'ยกเลิกงานเตรียมห้อง', 'คำขอนี้ถูกยกเลิก ไม่ต้องเตรียมงาน');
   return { mailed: mailRequester_(r, 'ยกเลิกคำขอใช้ห้อง', 'คำขอใช้ห้องของท่านถูกยกเลิก') };
 }
 
 /** ทำเครื่องหมายว่าเตรียมห้องหรืออุปกรณ์เสร็จแล้ว */
 function staffReady_(token, no, section, ready) {
   const me = requireStaff_(token);
-  if (!SECTION[section] || !canCheck_(me, section)) throw userError_('ท่านบันทึกงานของส่วนนี้ไม่ได้');
+  if (!SECTION[section] || !worksOn_(me, section)) throw userError_('ท่านบันทึกงานของส่วนนี้ไม่ได้');
   withLock_(() => {
     const r = findRequest_(no);
     if (r.status !== STATUS.APPROVED || !r.sections[section]) throw userError_('คำขอนี้ยังไม่ถึงขั้นเตรียมงาน');

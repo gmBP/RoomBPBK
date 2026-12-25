@@ -21,9 +21,9 @@ function manageSections() {
   const gear = ['gear', 'gear', 'mic', 'อุปกรณ์โสตฯ', count('av')];
   if (isAv()) return [gear];
   const stock = [['rooms', 'rooms', 'door', 'สถานที่', S.rooms.length + ' แห่ง'], ['stock', 'stock', 'grid', 'โต๊ะและเก้าอี้', count('building')]];
-  if (!S.can.manage) return stock;
+  if (!S.can.manage) return S.can.av ? [...stock, gear] : stock;
   return [...stock, gear, ['news', 'settings', 'info', 'ประกาศหน้าแรก', S.announcement ? 'กำลังแสดงประกาศ' : 'ไม่มีประกาศ'],
-    ['steps', 'settings', 'ok', 'ลำดับการอนุมัติ', S.approvers.filter((x) => x.active !== 'ปิด').length + 2 + ' ขั้น'], ['people', 'settings', 'users', 'เจ้าหน้าที่และผู้บริหาร', S.staff.length + ' คน']];
+    ['steps', 'settings', 'ok', 'ลำดับการอนุมัติ', groupSteps(S.approvers.filter((x) => x.active !== 'ปิด')).length + 2 + ' ขั้น'], ['people', 'settings', 'users', 'เจ้าหน้าที่และผู้บริหาร', S.staff.length + ' คน']];
 }
 /** หัวข้อหลักเป็นการ์ดทางซ้าย การ์ดที่เลือกขยายเป็นรายการและกดซ้ำเพื่อยุบ ส่วนรายละเอียดอยู่ทางขวา มือถือแสดงทีละฝั่ง */
 function manageFrame(box, key, list, body) {
@@ -248,7 +248,7 @@ function drawSettings() {
   manageFrame(box, part, '', '<form class="card editor"></form>');
   const form = $('.editor', box);
   // ประกาศกับลำดับการอนุมัติบันทึกด้วยคำสั่งเดียวกัน ส่วนที่ไม่ได้เปิดอยู่ส่งค่าเดิม
-  const saveSettings = (change) => act(['กำลังบันทึกการตั้งค่า'], 'บันทึกไม่สำเร็จ', 'บันทึกการตั้งค่าแล้ว', () => api('staffSaveSettings', { announcement: S.announcement, recorders: S.recorders, checkers: S.checkers, approvers: S.approvers, ...change }), drawSettings);
+  const saveSettings = (change) => act(['กำลังบันทึกการตั้งค่า'], 'บันทึกไม่สำเร็จ', 'บันทึกการตั้งค่าแล้ว', () => api('staffSaveSettings', { announcement: S.announcement, recorders: S.recorders, checker: S.checker && S.checker.name, approvers: S.approvers, ...change }), drawSettings);
   // แถวที่ขยายอยู่ ช่องที่กรอกไม่ครบในแถวที่พับไว้ต้องเปิดให้เห็น
   const opened = new Set();
   form.addEventListener('invalid', (e) => { const d = e.target.closest('details'); if (d) d.open = true; }, true);
@@ -260,11 +260,12 @@ function drawSettings() {
     return;
   }
   if (part === 'people') { peopleForm(); return; }
-  show(form, `<h2>ลำดับการอนุมัติ</h2>${field('ใครบันทึกผลแทนผู้อนุมัติได้', select('recorders', S.recorderChoices, S.recorders))}
-    <p class="mut">ขั้นที่ 1 ส่งคำขอ และขั้นที่ 2 เจ้าหน้าที่ตรวจ มีเสมอ ขั้นต่อจากนั้นปรับได้ที่นี่ มีผลกับคำขอใหม่เท่านั้น</p>${checkerFold()}<div class="stack tight" data-p="steps"></div><button type="button" class="btn wide" data-add>${icon('plus')}เพิ่มขั้น</button><button class="btn main big wide">บันทึกลำดับการอนุมัติ</button>`);
-  const drawSteps = () => show($('[data-p=steps]', form), steps.map((s, i) => fold(s, i, `ขั้นที่ ${i + 3} ${esc(s.name)}`, esc(s.person || 'ยังไม่ได้ใส่ชื่อผู้อนุมัติ'), s.active === 'ปิด' ? pill('off', 'ไม่ใช้') : '', `<div class="fields">${field('ชื่อขั้น', `<input data-i="${i}" data-k="name" value="${esc(s.name)}" maxlength="60" required>`, 'f8 m7', true)}${field('ชื่อย่อ', `<input data-i="${i}" data-k="short" value="${esc(s.short)}" maxlength="16" required>`, 'f4 m5', true)}${field('ชื่อผู้อนุมัติ (แสดงในบันทึกข้อความ)', `<input data-i="${i}" data-k="person" value="${esc(s.person)}" maxlength="100">`, 'f6')}${field('อีเมลแจ้งเตือน (ถ้าต้องการ)', `<input type="email" data-i="${i}" data-k="email" value="${esc(s.email)}">`, 'f6')}</div>
+  show(form, `<h2>ลำดับการอนุมัติ</h2>${field('ใครบันทึกผลแทนผู้อนุมัติได้', select('recorders', S.recorderChoices.map((x) => [x, recorderName(x)]), S.recorders))}
+    <p class="mut">ขั้นที่ 1 ส่งคำขอ และขั้นที่ 2 เจ้าหน้าที่ตรวจ มีเสมอ ขั้นที่ 3 หัวหน้างานได้รับเฉพาะคำขอที่ใช้งานของตน ถ้าใช้ทั้งสองงานต้องอนุมัติครบทั้งสองคน การแก้ลำดับมีผลกับคำขอใหม่เท่านั้น</p>${checkerFold()}<div class="stack tight" data-p="steps"></div><button type="button" class="btn wide" data-add>${icon('plus')}เพิ่มขั้น</button><button class="btn main big wide">บันทึกลำดับการอนุมัติ</button>`);
+  const heads = steps.filter((s) => s.section).length;
+  const drawSteps = () => show($('[data-p=steps]', form), steps.map((s, i) => fold(s, i, `ขั้นที่ ${s.section ? 3 : i + 3 - Math.max(0, heads - 1)} ${esc(s.name)}`, esc(s.person || 'ยังไม่ได้ใส่ชื่อผู้อนุมัติ'), s.active === 'ปิด' ? pill('off', 'ไม่ใช้') : '', `<div class="fields">${field('ชื่อขั้น', `<input data-i="${i}" data-k="name" value="${esc(s.name)}" maxlength="60" required>`, 'f8 m7', true)}${field('ชื่อย่อ', `<input data-i="${i}" data-k="short" value="${esc(s.short)}" maxlength="16" required>`, 'f4 m5', true)}${field('ชื่อผู้อนุมัติ (แสดงในบันทึกข้อความ)', `<input data-i="${i}" data-k="person" value="${esc(s.person)}" maxlength="100">`, 'f6')}${field('อีเมลแจ้งเตือน (ถ้าต้องการ)', `<input type="email" data-i="${i}" data-k="email" value="${esc(s.email)}">`, 'f6')}</div>
     <label class="switch"><span>ใช้ขั้นนี้</span><input type="checkbox" role="switch" data-i="${i}" data-k="active" ${s.active !== 'ปิด' ? 'checked' : ''}></label>
-    <div class="row"><button type="button" class="btn small" data-move="${i}|-1" ${i ? '' : 'disabled'}>${icon('up')}เลื่อนขึ้น</button><button type="button" class="btn small" data-move="${i}|1" ${i < steps.length - 1 ? '' : 'disabled'}>${icon('down')}เลื่อนลง</button><button type="button" class="btn small bad-text" data-drop="${i}">${icon('x')}ลบขั้นนี้</button></div>`)).join('') || note('warn', 'ไม่มีขั้นอนุมัติ คำขอจะอนุมัติทันทีเมื่อเจ้าหน้าที่ตรวจครบ'));
+    ${s.section ? '' : `<div class="row"><button type="button" class="btn small" data-move="${i}|-1" ${i > heads ? '' : 'disabled'}>${icon('up')}เลื่อนขึ้น</button><button type="button" class="btn small" data-move="${i}|1" ${i < steps.length - 1 ? '' : 'disabled'}>${icon('down')}เลื่อนลง</button><button type="button" class="btn small bad-text" data-drop="${i}">${icon('x')}ลบขั้นนี้</button></div>`}`)).join('') || note('warn', 'ไม่มีขั้นอนุมัติ คำขอจะอนุมัติทันทีเมื่อเจ้าหน้าที่ตรวจครบ'));
   drawSteps();
   form.oninput = (e) => { const { i, k } = e.target.dataset; if (i) steps[i][k] = k === 'active' ? (e.target.checked ? 'ใช้' : 'ปิด') : e.target.value; };
   form.onclick = (e) => {
@@ -273,22 +274,20 @@ function drawSettings() {
     if (b.dataset.move) { const [i, by] = b.dataset.move.split('|').map(Number); [steps[i], steps[i + by]] = [steps[i + by], steps[i]]; } else if (b.dataset.drop) steps.splice(Number(b.dataset.drop), 1); else { steps.push({ id: '', name: '', short: '', person: '', email: '', active: 'ใช้' }); opened.add(steps[steps.length - 1]); }
     drawSteps();
   };
-  form.onsubmit = (e) => { e.preventDefault(); saveSettings({ recorders: form.elements.recorders.value, approvers: steps, ...(S.checkers ? { checkers: { building: form.elements.checker_building.value, av: form.elements.checker_av.value } } : {}) }); };
+  form.onsubmit = (e) => { e.preventDefault(); saveSettings({ recorders: form.elements.recorders.value, approvers: steps, ...(S.checker ? { checker: form.elements.checker.value } : {}) }); };
 
-  /** ขั้นที่ 2 มีชื่อผู้รับผิดชอบแยกแต่ละส่วน ระบบหลังบ้านรุ่นเก่ายังเก็บชื่อนี้ไม่ได้ */
+  /** ขั้นที่ 2 เจ้าหน้าที่คนเดียวตรวจทั้งคำขอ ระบบหลังบ้านรุ่นเก่ายังเก็บชื่อนี้ไม่ได้ */
   function checkerFold() {
-    const keys = Object.keys(SECTION);
-    const c = S.checkers;
-    const now = c ? keys.map((k) => c[k] || c.first[k]).filter(Boolean).join(' · ') : '';
-    return `<details class="fold" open><summary><span><b>ขั้นที่ 2 เจ้าหน้าที่ตรวจ</b><small>${esc(now || 'ยังไม่ได้ใส่ชื่อเจ้าหน้าที่')}</small></span>${icon('down')}</summary><div class="stack">${c
-      ? `<div class="fields">${keys.map((k) => field('เจ้าหน้าที่' + SECTION[k], input('checker_' + k, c[k], `maxlength="100" placeholder="${esc(c.first[k] || 'ชื่อ-สกุล')}"`), 'f6')).join('')}</div><p class="mut">แสดงในสถานะของคำขอและในบันทึกข้อความ ถ้าเว้นว่าง ใช้คนแรกของส่วนนั้นในรายชื่อเจ้าหน้าที่</p>`
+    const c = S.checker;
+    return `<details class="fold" open><summary><span><b>ขั้นที่ 2 เจ้าหน้าที่ตรวจ</b><small>${esc(checkerName() || 'ยังไม่ได้ใส่ชื่อเจ้าหน้าที่')}</small></span>${icon('down')}</summary><div class="stack">${c
+      ? `${field('ชื่อเจ้าหน้าที่ผู้ตรวจ', input('checker', c.name, `maxlength="100" placeholder="${esc(c.first || 'ชื่อ-สกุล')}"`))}<p class="mut">ตรวจทั้งงานอาคารสถานที่และงานโสตฯ ชื่อแสดงในสถานะของคำขอและในบันทึกข้อความ ถ้าเว้นว่าง ใช้คนแรกในรายชื่อเจ้าหน้าที่</p>`
       : note('warn', 'ใส่ชื่อได้หลังวางโค้ดรุ่นใหม่ใน Apps Script และกด Deploy')}</div></details>`;
   }
 
   function peopleForm() {
-    const ROLES = [[SECTION.building, 'อาคารสถานที่'], [SECTION.av, 'โสตฯ'], [FULL, 'สิทธิ์เต็ม ทำได้ทั้งสองส่วน'], ['ผู้บริหาร', 'ผู้บริหาร ดูอย่างเดียว']];
-    show(form, `<h2>เจ้าหน้าที่และผู้บริหาร</h2><p class="mut">อีเมลแจ้งเตือนส่งถึงทุกคนในส่วนที่เกี่ยวข้อง และผู้ที่มีสิทธิ์เต็ม</p><div class="stack tight" data-p="people"></div><button type="button" class="btn wide" data-add>${icon('plus')}เพิ่มเจ้าหน้าที่</button><button class="btn main big wide">บันทึกรายชื่อ</button>`);
-    const drawPeople = () => show($('[data-p=people]', form), people.map((p, i) => fold(p, i, esc(p.name) || 'เจ้าหน้าที่ใหม่', esc(p.email), `<span class="tag">${esc(p.role)}</span>` + (p.hasPassword === false ? pill('wait', 'ยังไม่ตั้งรหัส') : ''), `<div class="fields">${field('ชื่อ', `<input data-i="${i}" data-k="name" value="${esc(p.name)}" maxlength="100" required>`, 'f6', true)}${field('สิทธิ์', `<select data-i="${i}" data-k="role">${options(ROLES, p.role)}</select>`, 'f6')}${field('อีเมลโรงเรียน', `<input type="email" data-i="${i}" data-k="email" value="${esc(p.email)}" required>`, '', true)}</div>
+    const ROLES = [[SECTION.building, 'เจ้าหน้าที่ ตรวจคำขอและดูแลทั้งสองส่วน'], [SECTION.av, 'โสตฯ ดูแลเฉพาะอุปกรณ์และงานโสตฯ'], [FULL, 'สิทธิ์เต็ม ทำได้ทุกอย่างและตั้งค่าระบบ'], ['ผู้บริหาร', 'ผู้บริหาร ดูอย่างเดียว']];
+    show(form, `<h2>เจ้าหน้าที่และผู้บริหาร</h2><p class="mut">เจ้าหน้าที่และผู้มีสิทธิ์เต็มได้รับอีเมลทุกคำขอ ผู้ดูแลงานโสตฯ ได้รับเฉพาะคำขอที่ใช้งานโสตฯ</p><div class="stack tight" data-p="people"></div><button type="button" class="btn wide" data-add>${icon('plus')}เพิ่มเจ้าหน้าที่</button><button class="btn main big wide">บันทึกรายชื่อ</button>`);
+    const drawPeople = () => show($('[data-p=people]', form), people.map((p, i) => fold(p, i, esc(p.name) || 'เจ้าหน้าที่ใหม่', esc(p.email), `<span class="tag">${esc(roleName(p.role))}</span>` + (p.hasPassword === false ? pill('wait', 'ยังไม่ตั้งรหัส') : ''), `<div class="fields">${field('ชื่อ', `<input data-i="${i}" data-k="name" value="${esc(p.name)}" maxlength="100" required>`, 'f6', true)}${field('สิทธิ์', `<select data-i="${i}" data-k="role">${options(ROLES, p.role)}</select>`, 'f6')}${field('อีเมลโรงเรียน', `<input type="email" data-i="${i}" data-k="email" value="${esc(p.email)}" required>`, '', true)}</div>
       ${p.email === S.me.email ? '<p class="mut">บัญชีของท่าน</p>' : `<div class="row">${S.me.owner && p.hasPassword !== undefined ? `<button type="button" class="btn small" data-password="${esc(p.email)}">${p.hasPassword ? 'ตั้งรหัสผ่านใหม่ให้' : 'ตั้งรหัสผ่านให้'}</button>` : ''}<button type="button" class="btn small bad-text" data-drop="${i}">${icon('x')}เอาออกจากรายชื่อ</button></div>`}`)).join(''));
     drawPeople();
     form.oninput = (e) => { const { i, k } = e.target.dataset; if (i) people[i][k] = e.target.value; };

@@ -17,6 +17,16 @@ const ICONS = {
 const icon = (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 const pill = (kind, text) => `<span class="pill ${kind}">${icon({ free: 'free', wait: 'clock', ok: 'ok', no: 'x', off: 'off', busy: 'busy' }[kind])}${esc(text)}</span>`;
 const SECTION = { building: 'อาคารสถานที่', av: 'โสตฯ' };
+/** รวมหัวหน้างานสองส่วนเป็นขั้นเดียว parts = ขั้นย่อยของแต่ละส่วน */
+function groupSteps(steps) {
+  const heads = steps.filter((s) => s.section);
+  if (heads.length < 2) return steps;
+  const any = (state) => heads.some((s) => s.state === state);
+  return [{ short: 'หัวหน้างาน', name: 'หัวหน้างานทั้งสองส่วน', state: any('no') ? 'no' : any('wait') ? 'wait' : 'ok', at: heads.map((s) => s.at || '').sort().pop(), parts: heads }, ...steps.filter((s) => !s.section)];
+}
+/** ชื่อสิทธิ์ที่แสดง ในชีตยังใช้คำเดิม */
+const roleName = (role) => (role === SECTION.building ? 'เจ้าหน้าที่' : role);
+const recorderName = (x) => x.replace(SECTION.building, 'เจ้าหน้าที่');
 const tag = (section, text) => `<span class="tag ${section}">${icon(section === 'av' ? 'screen' : 'door')}${esc(text)}</span>`;
 const note = (kind, text) => `<div class="note ${kind}">${icon({ ok: 'ok', no: 'x' }[kind] || 'info')}<span>${text}</span></div>`;
 const empty = (text) => `<p class="empty">${esc(text)}</p>`;
