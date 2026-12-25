@@ -32,6 +32,7 @@ function staffLoad_(token) {
     checker: checker_(),
     // ชื่อและอีเมลผู้อนุมัติเห็นเฉพาะคนที่แก้ได้
     approvers: approvers_().map((x) => (manage ? x : { id: x.id, name: x.name, short: x.short, person: x.person, active: x.active, section: x.section })),
+    signatures: manage ? currentSignatures_() : null,
     owners: ['building', 'av'].reduce((o, k) => { o[k] = staff.filter((x) => worksOn_(x, k)).map((x) => x.name || x.email); return o; }, {}),
     staff: manage ? staff.map((x) => Object.assign(clean_(x), isOwner_(me.email) ? { hasPassword: !!password_(x.email.toLowerCase()) } : {})) : null,
     history: viewer ? [] : history.filter((h) => h.no !== '-').slice(-60).reverse().map((h) => ({ at: h.at, no: h.no, action: h.action, detail: h.detail.slice(0, 200) })),

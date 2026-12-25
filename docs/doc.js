@@ -23,10 +23,12 @@ function qr(no) {
   q.make();
   return q.createSvgTag({ cellSize: 3, margin: 0, scalable: true });
 }
-const sign = (name, title, at, after = '') => `<div class="sg${after ? ' by' : ''}"><div class="ln"><span class="w">ลงชื่อ</span><span class="s"></span>${after ? `<span class="w">${after}</span>` : ''}</div>
+const sign = (name, title, at, after = '', image = '') => `<div class="sg${after ? ' by' : ''}"><div class="ln"><span class="w">ลงชื่อ</span><span class="s">${image ? `<img src="${esc(image)}" alt="ลายเซ็น">` : ''}</span>${after ? `<span class="w">${after}</span>` : ''}</div>
   <div>(${name ? esc(name) : '.'.repeat(44)})</div><div>${esc(title)}</div>${at ? `<div class="sm">${dateOf(at.slice(0, 10))}</div>` : ''}</div>`;
 const opinion = (title, choices, who) => `<div class="op"><b>${esc(title)}</b><div class="pick2">${choices}</div>${who}</div>`;
 
+/** ระบบหลังบ้านส่งมาเฉพาะลายเซ็นของขั้นที่บันทึกผลแล้ว */
+const signature = (r, id) => (r.signatures || {})[id];
 /** ช่องแรก: เจ้าหน้าที่คนเดียวตรวจทั้งคำขอ */
 function staffBox(r) {
   const parts = Object.values(r.sections);
@@ -34,25 +36,25 @@ function staffBox(r) {
   const all = (pick) => [...new Set(parts.map(pick).filter(Boolean))];
   const notes = all((x) => x.note).map((x) => `<div class="sm">${esc(x)}</div>`).join('');
   return opinion('ความเห็นเจ้าหน้าที่ผู้รับผิดชอบ', tick(!no && parts.every((x) => x.state === 'ok'), 'ว่าง') + tick(no, 'ไม่ว่าง') + notes,
-    sign(all((x) => x.person || x.by).join(' / '), 'เจ้าหน้าที่สำนักงาน', all((x) => x.at).sort().pop()));
+    sign(all((x) => x.person || x.by).join(' / '), 'เจ้าหน้าที่สำนักงาน', all((x) => x.at).sort().pop(), '', signature(r, 'CHECK')));
 }
 /** แถวแรกมีสามช่องเสมอตามแบบฟอร์ม งานที่คำขอไม่ได้ใช้เว้นว่างไว้และบอกว่าไม่ต้องลงชื่อ */
 const HEADS = [['S01', 'building', 'หัวหน้างานอาคารสถานที่'], ['AV', 'av', 'หัวหน้างานโสตฯ']];
 function opinions(r) {
   const heads = HEADS.map(([id, section, name]) => {
     const step = r.steps.find((s) => s.id === id);
-    return stepBox(step || { name, state: 'wait' }, false, step || r.sections[section] ? '' : `<div class="sm">คำขอนี้ไม่ได้ใช้งาน${SECTION[section]}</div>`);
+    return stepBox(r, step || { name, state: 'wait' }, false, step || r.sections[section] ? '' : `<div class="sm">คำขอนี้ไม่ได้ใช้งาน${SECTION[section]}</div>`);
   });
   const rest = r.steps.filter((s) => !HEADS.some(([id]) => id === s.id));
-  return `<div class="three">${staffBox(r)}${heads.join('')}</div><div class="rest">${rest.map((s, i) => stepBox(s, i === rest.length - 1)).join('')}</div>`;
+  return `<div class="three">${staffBox(r)}${heads.join('')}</div><div class="rest">${rest.map((s, i) => stepBox(r, s, i === rest.length - 1)).join('')}</div>`;
 }
-function stepBox(s, last, extra = '') {
+function stepBox(r, s, last, extra = '') {
   const [heading, title] = FULL_TITLE[s.name] || ['ความเห็น' + s.name, s.name];
   const why = s.state === 'no' ? `<u>${esc(s.note)}</u>` : '.'.repeat(24);
   const note = s.state === 'ok' && s.note ? `<div class="sm">${esc(s.note)}</div>` : '';
   const choices = last ? tick(s.state === 'ok', 'อนุญาต') + tick(s.state === 'no', 'ไม่อนุญาต เพราะ ' + why)
     : tick(s.state === 'ok', 'สมควรอนุญาต') + tick(s.state === 'no', 'ไม่สมควรอนุญาต' + (s.state === 'no' ? ' เพราะ ' + why : ''));
-  return opinion(heading, choices + note + extra, sign(s.person, title, s.at));
+  return opinion(heading, choices + note + extra, sign(s.person, title, s.at, '', signature(r, s.id)));
 }
 
 function paper(r) {

@@ -261,26 +261,56 @@ function drawSettings() {
   }
   if (part === 'people') { peopleForm(); return; }
   show(form, `<h2>ลำดับการอนุมัติ</h2>${field('ใครบันทึกผลแทนผู้อนุมัติได้', select('recorders', S.recorderChoices.map((x) => [x, recorderName(x)]), S.recorders))}
-    <p class="mut">ขั้นที่ 1 ส่งคำขอ และขั้นที่ 2 เจ้าหน้าที่ตรวจ มีเสมอ ขั้นที่ 3 หัวหน้างานได้รับเฉพาะคำขอที่ใช้งานของตน ถ้าใช้ทั้งสองงานต้องอนุมัติครบทั้งสองคน การแก้ลำดับมีผลกับคำขอใหม่เท่านั้น</p>${checkerFold()}<div class="stack tight" data-p="steps"></div><button type="button" class="btn wide" data-add>${icon('plus')}เพิ่มขั้น</button><button class="btn main big wide">บันทึกลำดับการอนุมัติ</button>`);
+    <p class="mut">ขั้นที่ 1 ส่งคำขอ และขั้นที่ 2 เจ้าหน้าที่ตรวจ มีเสมอ ขั้นที่ 3 หัวหน้างานได้รับเฉพาะคำขอที่ใช้งานของตน ถ้าใช้ทั้งสองงานต้องอนุมัติครบทั้งสองคน การแก้ลำดับมีผลกับคำขอใหม่เท่านั้น</p><p class="mut">ลายเซ็นขึ้นในบันทึกข้อความเฉพาะขั้นที่บันทึกผลแล้ว ถ่ายหรือสแกนจากกระดาษขาว ระบบลบพื้นหลังให้</p>${checkerFold()}<div class="stack tight" data-p="steps"></div><button type="button" class="btn wide" data-add>${icon('plus')}เพิ่มขั้น</button><button class="btn main big wide">บันทึกลำดับการอนุมัติ</button>`);
   const heads = steps.filter((s) => s.section).length;
-  const drawSteps = () => show($('[data-p=steps]', form), steps.map((s, i) => fold(s, i, `ขั้นที่ ${s.section ? 3 : i + 3 - Math.max(0, heads - 1)} ${esc(s.name)}`, esc(s.person || 'ยังไม่ได้ใส่ชื่อผู้อนุมัติ'), s.active === 'ปิด' ? pill('off', 'ไม่ใช้') : '', `<div class="fields">${field('ชื่อขั้น', `<input data-i="${i}" data-k="name" value="${esc(s.name)}" maxlength="60" required>`, 'f8 m7', true)}${field('ชื่อย่อ', `<input data-i="${i}" data-k="short" value="${esc(s.short)}" maxlength="16" required>`, 'f4 m5', true)}${field('ชื่อผู้อนุมัติ (แสดงในบันทึกข้อความ)', `<input data-i="${i}" data-k="person" value="${esc(s.person)}" maxlength="100">`, 'f6')}${field('อีเมลแจ้งเตือน (ถ้าต้องการ)', `<input type="email" data-i="${i}" data-k="email" value="${esc(s.email)}">`, 'f6')}</div>
+  // ลายเซ็นที่เปลี่ยนแต่ยังไม่บันทึก { รหัสขั้น: รูป หรือว่าง = ลบ }
+  const signs = {};
+  const firstName = (id) => (id === 'CHECK' ? S.checker && S.checker.name : (S.approvers.find((x) => x.id === id) || {}).person) || '';
+  const nameNow = (id) => (id === 'CHECK' ? form.elements.checker && form.elements.checker.value : (steps.find((x) => x.id === id) || {}).person) || '';
+  // เปลี่ยนชื่อแล้วไม่ใช้ลายเซ็นของคนเดิม
+  const signOf = (id) => (id in signs ? signs[id] : S.signatures && nameNow(id).trim() === firstName(id) ? S.signatures[id] || '' : '');
+  const signBox = (id) => {
+    if (!S.signatures) return note('warn', 'อัปโหลดลายเซ็นได้หลังวางโค้ดรุ่นใหม่ใน Apps Script และกด Deploy');
+    if (!id) return '<p class="mut">บันทึกขั้นนี้ก่อน แล้วจึงอัปโหลดลายเซ็น</p>';
+    const image = signOf(id);
+    return `<b>ลายเซ็น</b>${image ? `<img class="signature" src="${esc(image)}" alt="ลายเซ็นของ ${esc(nameNow(id))}">` : '<p class="mut">ยังไม่มีลายเซ็น ในใบจะเว้นเส้นไว้ให้เซ็นด้วยปากกา</p>'}
+      <div class="row"><button type="button" class="btn small" data-sign="${esc(id)}">${icon('clip')}${image ? 'เปลี่ยนลายเซ็น' : 'อัปโหลดลายเซ็น'}</button>${image ? `<button type="button" class="btn small bad-text" data-unsign="${esc(id)}">${icon('x')}ลบลายเซ็น</button>` : ''}</div>${id in signs ? '<p class="mut">ยังไม่ได้บันทึก กดปุ่มบันทึกด้านล่างเมื่อเสร็จ</p>' : ''}`;
+  };
+  const signPart = (id) => `<div class="stack tight" data-signbox="${esc(id)}">${signBox(id)}</div>`;
+  const drawSign = (id) => { const box = $(`[data-signbox="${CSS.escape(id)}"]`, form); if (box) show(box, signBox(id)); };
+  const drawSteps = () => show($('[data-p=steps]', form), steps.map((s, i) => fold(s, i, `ขั้นที่ ${s.section ? 3 : i + 3 - Math.max(0, heads - 1)} ${esc(s.name)}`, esc(s.person || 'ยังไม่ได้ใส่ชื่อผู้อนุมัติ'), s.active === 'ปิด' ? pill('off', 'ไม่ใช้') : signOf(s.id) ? pill('ok', 'มีลายเซ็น') : '', `<div class="fields">${field('ชื่อขั้น', `<input data-i="${i}" data-k="name" value="${esc(s.name)}" maxlength="60" required>`, 'f8 m7', true)}${field('ชื่อย่อ', `<input data-i="${i}" data-k="short" value="${esc(s.short)}" maxlength="16" required>`, 'f4 m5', true)}${field('ชื่อผู้อนุมัติ (แสดงในบันทึกข้อความ)', `<input data-i="${i}" data-k="person" value="${esc(s.person)}" maxlength="100">`, 'f6')}${field('อีเมลแจ้งเตือน (ถ้าต้องการ)', `<input type="email" data-i="${i}" data-k="email" value="${esc(s.email)}">`, 'f6')}</div>${signPart(s.id)}
     <label class="switch"><span>ใช้ขั้นนี้</span><input type="checkbox" role="switch" data-i="${i}" data-k="active" ${s.active !== 'ปิด' ? 'checked' : ''}></label>
     ${s.section ? '' : `<div class="row"><button type="button" class="btn small" data-move="${i}|-1" ${i > heads ? '' : 'disabled'}>${icon('up')}เลื่อนขึ้น</button><button type="button" class="btn small" data-move="${i}|1" ${i < steps.length - 1 ? '' : 'disabled'}>${icon('down')}เลื่อนลง</button><button type="button" class="btn small bad-text" data-drop="${i}">${icon('x')}ลบขั้นนี้</button></div>`}`)).join('') || note('warn', 'ไม่มีขั้นอนุมัติ คำขอจะอนุมัติทันทีเมื่อเจ้าหน้าที่ตรวจครบ'));
   drawSteps();
-  form.oninput = (e) => { const { i, k } = e.target.dataset; if (i) steps[i][k] = k === 'active' ? (e.target.checked ? 'ใช้' : 'ปิด') : e.target.value; };
+  drawSign('CHECK');
+  form.oninput = (e) => {
+    const { i, k } = e.target.dataset;
+    if (i) steps[i][k] = k === 'active' ? (e.target.checked ? 'ใช้' : 'ปิด') : e.target.value;
+    const id = e.target.name === 'checker' ? 'CHECK' : k === 'person' ? steps[i].id : '';
+    if (id) { delete signs[id]; drawSign(id); }
+  };
   form.onclick = (e) => {
-    const b = e.target.closest('[data-move],[data-drop],[data-add]');
+    const b = e.target.closest('[data-move],[data-drop],[data-add],[data-sign],[data-unsign]');
     if (!b) return;
+    if (b.dataset.unsign) { signs[b.dataset.unsign] = ''; drawSign(b.dataset.unsign); return; }
+    if (b.dataset.sign) { pickSign(b.dataset.sign); return; }
     if (b.dataset.move) { const [i, by] = b.dataset.move.split('|').map(Number); [steps[i], steps[i + by]] = [steps[i + by], steps[i]]; } else if (b.dataset.drop) steps.splice(Number(b.dataset.drop), 1); else { steps.push({ id: '', name: '', short: '', person: '', email: '', active: 'ใช้' }); opened.add(steps[steps.length - 1]); }
     drawSteps();
   };
-  form.onsubmit = (e) => { e.preventDefault(); saveSettings({ recorders: form.elements.recorders.value, approvers: steps, ...(S.checker ? { checker: form.elements.checker.value } : {}) }); };
+  form.onsubmit = (e) => { e.preventDefault(); saveSettings({ recorders: form.elements.recorders.value, approvers: steps, ...(S.checker ? { checker: form.elements.checker.value } : {}), ...(S.signatures ? { signatures: signs } : {}) }); };
+
+  function pickSign(id) {
+    if (!nameNow(id).trim() && !(id === 'CHECK' && S.checker.first)) { show($(`[data-signbox="${CSS.escape(id)}"]`, form), note('warn', 'ใส่ชื่อก่อน แล้วจึงอัปโหลดลายเซ็น') + signBox(id)); return; }
+    chooseFile('image/jpeg,image/png', async (file) => {
+      try { signs[id] = await signaturePicture(file); drawSign(id); } catch (err) { show($(`[data-signbox="${CSS.escape(id)}"]`, form), note('no', esc(err.message)) + signBox(id)); }
+    });
+  }
 
   /** ขั้นที่ 2 เจ้าหน้าที่คนเดียวตรวจทั้งคำขอ ระบบหลังบ้านรุ่นเก่ายังเก็บชื่อนี้ไม่ได้ */
   function checkerFold() {
     const c = S.checker;
     return `<details class="fold" open><summary><span><b>ขั้นที่ 2 เจ้าหน้าที่ตรวจ</b><small>${esc(checkerName() || 'ยังไม่ได้ใส่ชื่อเจ้าหน้าที่')}</small></span>${icon('down')}</summary><div class="stack">${c
-      ? `${field('ชื่อเจ้าหน้าที่ผู้ตรวจ', input('checker', c.name, `maxlength="100" placeholder="${esc(c.first || 'ชื่อ-สกุล')}"`))}<p class="mut">ตรวจทั้งงานอาคารสถานที่และงานโสตฯ ชื่อแสดงในสถานะของคำขอและในบันทึกข้อความ ถ้าเว้นว่าง ใช้คนแรกในรายชื่อเจ้าหน้าที่</p>`
+      ? `${field('ชื่อเจ้าหน้าที่ผู้ตรวจ', input('checker', c.name, `maxlength="100" placeholder="${esc(c.first || 'ชื่อ-สกุล')}"`))}<p class="mut">ตรวจทั้งงานอาคารสถานที่และงานโสตฯ ชื่อแสดงในสถานะของคำขอและในบันทึกข้อความ ถ้าเว้นว่าง ใช้คนแรกในรายชื่อเจ้าหน้าที่</p><div class="stack tight" data-signbox="CHECK"></div>`
       : note('warn', 'ใส่ชื่อได้หลังวางโค้ดรุ่นใหม่ใน Apps Script และกด Deploy')}</div></details>`;
   }
 
