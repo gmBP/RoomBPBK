@@ -36,18 +36,23 @@ function staffBox(r) {
   return opinion('ความเห็นเจ้าหน้าที่ผู้รับผิดชอบ', tick(!no && parts.every((x) => x.state === 'ok'), 'ว่าง') + tick(no, 'ไม่ว่าง') + notes,
     sign(all((x) => x.person || x.by).join(' / '), 'เจ้าหน้าที่สำนักงานกลุ่มการบริหารทั่วไป', all((x) => x.at).sort().pop()));
 }
-/** ช่องต่อมาตามลำดับอนุมัติ หัวหน้างานสองส่วนอยู่ในช่องเดียวกัน */
-function stepBoxes(r) {
-  const box = (s) => stepBox(s, s === r.steps[r.steps.length - 1]);
-  return groupSteps(r.steps).map((s) => (s.parts ? `<div class="heads">${s.parts.map(box).join('')}</div>` : box(s))).join('');
+/** แถวแรกมีสามช่องเสมอตามแบบฟอร์ม งานที่คำขอไม่ได้ใช้เว้นว่างไว้และบอกว่าไม่ต้องลงชื่อ */
+const HEADS = [['S01', 'building', 'หัวหน้างานอาคารสถานที่'], ['AV', 'av', 'หัวหน้างานโสตฯ']];
+function opinions(r) {
+  const heads = HEADS.map(([id, section, name]) => {
+    const step = r.steps.find((s) => s.id === id);
+    return stepBox(step || { name, state: 'wait' }, false, step || r.sections[section] ? '' : `<div class="sm">คำขอนี้ไม่ได้ใช้งาน${SECTION[section]}</div>`);
+  });
+  const rest = r.steps.filter((s) => !HEADS.some(([id]) => id === s.id));
+  return `<div class="three">${staffBox(r)}${heads.join('')}</div><div class="rest">${rest.map((s, i) => stepBox(s, i === rest.length - 1)).join('')}</div>`;
 }
-function stepBox(s, last) {
+function stepBox(s, last, extra = '') {
   const [heading, title] = FULL_TITLE[s.name] || ['ความเห็น' + s.name, s.name];
   const why = s.state === 'no' ? `<u>${esc(s.note)}</u>` : '.'.repeat(24);
   const note = s.state === 'ok' && s.note ? `<div class="sm">${esc(s.note)}</div>` : '';
   const choices = last ? tick(s.state === 'ok', 'อนุญาต') + tick(s.state === 'no', 'ไม่อนุญาต เพราะ ' + why)
     : tick(s.state === 'ok', 'สมควรอนุญาต') + tick(s.state === 'no', 'ไม่สมควรอนุญาต' + (s.state === 'no' ? ' เพราะ ' + why : ''));
-  return opinion(heading, choices + note, sign(s.person, title, s.at));
+  return opinion(heading, choices + note + extra, sign(s.person, title, s.at));
 }
 
 function paper(r) {
@@ -72,7 +77,7 @@ function paper(r) {
     <p>ในการขอใช้อาคารสถานที่ครั้งนี้ ข้าพเจ้าสัญญาจะรับผิดชอบและปฏิบัติตามระเบียบ<span class="w">โรงเรียนบางพลีราษฎร์บำรุง</span> ว่าด้วยการใช้อาคารสถานที่ของสถานศึกษา พ.ศ. 2567 อย่างเคร่งครัด</p>
     <p>จึงเรียนมาเพื่อโปรดพิจารณา</p>
     ${sign(r.name, '', '', 'ผู้ขอใช้อาคารสถานที่')}
-    <div class="grid2 ops">${staffBox(r)}${stepBoxes(r)}</div>
+    <div class="ops">${opinions(r)}</div>
     <div class="foot"><div class="sm">${r.approved ? '' : `<b>${r.status.startsWith('รอ') ? 'พิมพ์ก่อนอนุมัติครบ ' : ''}(สถานะ: ${esc(r.status)})</b><br>`}${byStaff ? '' : 'หากต้องการเอกสารฉบับจริง ให้ติดต่องานอาคารสถานที่ กลุ่มบริหารทั่วไป'}</div>
       <div class="code"><span>รหัสบันทึกข้อความ<br><b>${esc(r.no)}</b><br><small>เจ้าหน้าที่สแกนเพื่อเปิดคำขอ</small></span><div class="qr">${qr(r.no)}</div></div></div>`;
 }
