@@ -193,7 +193,7 @@ footer { text-align: center; padding: 0 20px 40px; font-size: 14px; }
   .lane, .lanes.slim .lane { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; } .lane .track { grid-column: 1 / -1; grid-row: 2; height: 46px; } .lane.head { display: none; } .lanes { gap: 14px; }
   .planner { grid-template-columns: minmax(0, 1fr); } .pats { grid-template-columns: repeat(4, minmax(0, 1fr)); } .pats button { font-size: 13px; padding: 6px 2px; }
   .month { gap: 3px; } .month button { min-height: 62px; padding: 3px; align-items: center; } .month .mini { font-size: 0; padding: 0; width: 100%; height: 7px; } dl { grid-template-columns: 100px minmax(0, 1fr); } .seg { display: flex; } .seg button { padding: 8px 8px; } .hbar { grid-template-columns: 108px minmax(0, 1fr) 40px; }
-  .steps li { font-size: 12px; } .manage .editor { order: -1; } .cardtable thead { display: none; } .cardtable, .cardtable tbody, .cardtable tr, .cardtable td { display: block; } .cardtable tr { padding: 10px 0; border-bottom: 1px solid var(--line); } .cardtable td { border: 0; padding: 3px 0; } .cardtable .r { text-align: left; }
+  .steps li { font-size: 12px; } .cardtable thead { display: none; } .cardtable, .cardtable tbody, .cardtable tr, .cardtable td { display: block; } .cardtable tr { padding: 10px 0; border-bottom: 1px solid var(--line); } .cardtable td { border: 0; padding: 3px 0; } .cardtable .r { text-align: left; }
 }
 @media (max-width: 380px) { #nav button { font-size: 11px; } #nav button.on { font-size: 13.5px; padding: 4px 11px; } }
 @media (min-width: 861px) { .only-m { display: none !important; } }
@@ -211,7 +211,6 @@ footer { text-align: center; padding: 0 20px 40px; font-size: 14px; }
 .btn.small { min-height: 44px; padding: 6px 12px; font-size: 14.5px; gap: 6px; } .btn.yes { background: var(--ok-bg); color: var(--ok); border-color: var(--ok-line); }
 .askmark { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; } .askmark::before { content: ''; width: 24px; height: 16px; border: 3px dashed var(--main); border-radius: 4px; }
 .ticks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 10px; } .tabs { flex-wrap: wrap; } .stack.tight { gap: 10px; } .printonly { display: none; } .editor h2:focus { outline: none; } .editor h2 { scroll-margin-top: 90px; }
-@media (max-width: 1000px) { .manage .editor { order: -1; } }
 @media (max-width: 860px) { .ticks { grid-template-columns: 1fr 1fr; } .tabs { width: 100%; } .tabs button { padding: 8px 6px; font-size: 14px; } .tabs button svg { display: none; } .stocks td, .stocks th { padding-inline: 6px; } .nums td, .nums th { padding-inline: 7px; } .nums th { white-space: normal; vertical-align: bottom; } }
 @media print { .printonly { display: block; } }
 .seg button { white-space: nowrap; flex: 1 0 auto; } #nav:empty { display: none; } .plain.kpis { width: 100%; } .btn.bad-text { color: var(--no); } .meter .g { background: var(--off-line); } .cardtable td:first-child { white-space: nowrap; }
@@ -220,3 +219,16 @@ footer { text-align: center; padding: 0 20px 40px; font-size: 14px; }
   .nums th { font-size: 12.5px; line-height: 1.4; padding-inline: 4px; } .nums td { padding-inline: 4px; font-size: 14.5px; } .seg button { padding-inline: 10px; } .tabs button { padding-inline: 5px; font-size: 13.5px; }
 }
 .readies .btn { margin: 0 0 6px; }
+
+/* ---------- ข้อมูลหลัก: หัวข้อซ้าย รายละเอียดขวา ---------- */
+.master { display: grid; gap: 20px; grid-template-columns: 320px minmax(0, 1fr); align-items: start; } .mlist { display: grid; gap: 10px; }
+.mcard { background: #fff; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; } .mcard.on { border-color: var(--main); box-shadow: 0 4px 14px rgba(10, 47, 110, .1); }
+.mhead, .mitem { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; background: none; color: var(--ink); font: 400 15px/1.45 'Noto Sans Thai', Tahoma, sans-serif; text-align: left; cursor: pointer; } .mhead span, .mitem span:first-child { flex: 1; min-width: 0; } .mhead small, .mitem small, .fold small { display: block; font-size: 13px; font-weight: 400; color: var(--soft); }
+.mhead { min-height: 64px; padding: 10px 14px; } .mhead b { font-size: 16px; } .mhead > svg:first-child { box-sizing: content-box; padding: 9px; border-radius: 11px; background: var(--tint); color: var(--main); } .mhead > svg:last-child { color: var(--soft); } .mhead:hover { background: var(--tint); } .mcard.on .mhead { background: var(--deep); color: #fff; } .mcard.on .mhead small, .mcard.on .mhead > svg:last-child { color: #DCE8FB; }
+.mitems { display: grid; gap: 4px; padding: 8px; } .mitem { min-height: 52px; padding: 7px 12px; border-radius: 10px; } .mitem b { font-weight: 600; } .mitem:hover { background: var(--tint); } .mitem.on { background: var(--tint); box-shadow: inset 4px 0 0 var(--main); } .mitems .btn { margin-top: 4px; } .mitems .search { min-width: 0; margin-bottom: 4px; } .mitem .pill { font-size: 13px; padding: 2px 9px; }
+.mhead:focus-visible, .mitem:focus-visible { outline-offset: -3px; } .mback { display: none; }
+.halves { display: grid; gap: 14px 28px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } .editor > .split > .switch { gap: 14px; }
+.fold { border: 1px solid var(--edge); border-radius: 12px; } .fold[open] { border-color: var(--main); } .fold summary { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 14px; border-radius: 12px; cursor: pointer; list-style: none; } .fold summary::-webkit-details-marker { display: none; } .fold summary > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; } .fold summary:hover { background: var(--tint); } .fold summary > svg { color: var(--soft); } .fold[open] summary > svg { transform: rotate(180deg); } .fold > .stack { padding: 6px 14px 14px; }
+@media (max-width: 1180px) { .halves { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1000px) { .master { grid-template-columns: minmax(0, 1fr); } .master.open .mlist, .master:not(.open) .mbody { display: none; } .mback { display: inline-flex; } }
+@media (max-width: 480px) { .fold summary { flex-wrap: wrap; } .fold summary > span:first-child { flex: 1 1 calc(100% - 40px); } .fold summary > :not(:first-child) { order: 2; } .fold summary > svg { order: 1; } }

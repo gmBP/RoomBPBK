@@ -100,7 +100,7 @@ function navItems() {
   const reports = ['reports', 'bars', 'รายงาน'];
   if (isViewer()) return [home, cal, reports];
   if (isAv()) return [home, cal, ['queue', 'inbox', 'คิวตรวจ', 'คิว'], ['gear', 'mic', 'อุปกรณ์'], reports];
-  return [home, cal, ['queue', 'inbox', 'คิวคำขอ', 'คิว'], ['rooms', 'door', S.can.manage ? 'จัดการ' : 'จัดการห้อง', 'จัดการ'], reports];
+  return [home, cal, ['queue', 'inbox', 'คิวคำขอ', 'คิว'], ['rooms', 'grid', 'ข้อมูลหลัก', 'ข้อมูล'], reports];
 }
 const parentOf = (page) => ({ detail: 'queue', book: 'queue', plan: 'queue', stock: 'rooms', settings: 'rooms', gear: isAv() ? 'gear' : 'rooms' }[page] || page);
 function enter() {
@@ -384,6 +384,7 @@ const calendar = calendarPage($('#calendar'), { load: async (a, b) => boardOf(a,
 const DRAW = { home: () => drawHome(), calendar: () => calendar.draw(), queue: () => drawQueue(), rooms: () => drawRoomsPage(), stock: () => drawStockPage('building'), gear: () => drawStockPage('av'), settings: () => drawSettings(), reports: () => drawReports() };
 async function go(page) {
   if (page === 'book' && !$('#book').innerHTML) { book({}); return; }
+  MANAGE.open = false;
   showPage(page, parentOf(page));
   if (DRAW[page]) DRAW[page]();
   // ข้อมูลเก่ากว่า 1 นาทีให้โหลดใหม่ เฉพาะหน้าที่ไม่มีฟอร์มกรอกค้าง

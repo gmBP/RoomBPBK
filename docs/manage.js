@@ -9,18 +9,51 @@ const STORES = ['ห้องเก็บของ อาคาร 1', 'ห้�
 const CATEGORY = { building: ['โต๊ะ', 'เก้าอี้', 'อื่น ๆ'], av: ['ภาพ', 'เสียง', 'คอมพิวเตอร์', 'ถ่ายภาพ'] };
 const UNIT_STATES = ['พร้อมใช้', 'ยืมออก', 'ส่งซ่อม', 'ชำรุด'];
 const SLOTS = { main: 'รูปหลัก', back: 'รูปมุมหลัง', stage: 'รูปเวที' };
-const MANAGE = { type: '', text: '', room: null, item: null, category: '' };
+const MANAGE = { text: '', room: null, item: null, part: 'news', open: false }; // open = มือถือกำลังดูรายละเอียด
 const known = (list, more) => [...new Set([...list, ...more.filter(Boolean)])];
 const switchBox = (name, label, on) => `<label class="switch"><span>${label}</span><input type="checkbox" role="switch" name="${name}" value="yes" ${on ? 'checked' : ''}></label>`;
 
-/** แท็บของเมนูจัดการ โสตฯ มีหน้าอุปกรณ์หน้าเดียวจึงไม่มีแท็บ */
-function manageTabs(page) {
-  if (isAv()) return '';
-  const tabs = [['rooms', 'door', 'ห้อง'], ['stock', 'grid', 'โต๊ะและเก้าอี้'], ...(S.can.manage ? [['gear', 'mic', 'อุปกรณ์โสตฯ'], ['settings', 'gear', 'ตั้งค่า']] : [])];
-  return `<div class="seg tabs" role="group" aria-label="ส่วนที่จัดการ">${tabs.map(([k, i, t]) => `<button type="button" data-go="${k}" class="${k === page ? 'on' : ''}" aria-pressed="${k === page}">${icon(i)}${t}</button>`).join('')}</div>`;
+/** หัวข้อทางซ้าย: [รหัส, หน้า, ไอคอน, ชื่อ, สรุป] โสตฯ มีหัวข้ออุปกรณ์อย่างเดียว */
+function manageSections() {
+  const count = (section) => S.items.filter((i) => i.section === section).length + ' รายการ';
+  const gear = ['gear', 'gear', 'mic', 'อุปกรณ์โสตฯ', count('av')];
+  if (isAv()) return [gear];
+  const stock = [['rooms', 'rooms', 'door', 'ห้อง', S.rooms.length + ' ห้อง'], ['stock', 'stock', 'grid', 'โต๊ะและเก้าอี้', count('building')]];
+  if (!S.can.manage) return stock;
+  return [...stock, gear, ['news', 'settings', 'info', 'ประกาศหน้าแรก', S.announcement ? 'กำลังแสดงประกาศ' : 'ไม่มีประกาศ'],
+    ['steps', 'settings', 'ok', 'ลำดับการอนุมัติ', S.approvers.filter((x) => x.active !== 'ปิด').length + 2 + ' ขั้น'], ['people', 'settings', 'users', 'เจ้าหน้าที่และผู้บริหาร', S.staff.length + ' คน']];
 }
-/** บนมือถือฟอร์มอยู่เหนือรายการ จึงเลื่อนขึ้นไปหาเมื่อกดแก้ไข */
-function showEditor(box) { const e = $('.editor', box); if (e.getBoundingClientRect().top < 0 || innerWidth <= 1000) e.scrollIntoView({ block: 'start' }); const h = $('h2', e); h.tabIndex = -1; h.focus({ preventScroll: true }); }
+/** หัวข้อหลักเป็นการ์ดทางซ้าย การ์ดที่เลือกขยายเป็นรายการ ส่วนรายละเอียดอยู่ทางขวา มือถือแสดงทีละฝั่ง */
+function manageFrame(box, key, list, body) {
+  show(box, `<h1>${isAv() ? 'อุปกรณ์โสตฯ' : 'ข้อมูลหลัก'}</h1><div class="master ${MANAGE.open ? 'open' : ''}"><nav class="mlist" aria-label="หัวข้อข้อมูล">${manageSections().map(([k, , i, title, sum]) => `<div class="mcard ${k === key ? 'on' : ''}"><button type="button" class="mhead" data-section="${k}" ${k === key ? 'aria-current="true"' : ''}>${icon(i)}<span><b>${title}</b><small>${sum}</small></span>${icon(k === key && list ? 'down' : 'right')}</button>${k === key && list ? `<div class="mitems">${list}</div>` : ''}</div>`).join('')}</nav>
+    <div class="mbody stack"><button type="button" class="btn ghost back mback" data-back>${icon('left')}กลับไปรายการ</button>${body}</div></div>`);
+  const filter = () => { const q = MANAGE.text.toLowerCase(); $$('.mitem[data-find]', box).forEach((b) => { b.hidden = !b.dataset.find.includes(q); }); };
+  filter();
+  box.oninput = (e) => { if (e.target.name === 'find') { MANAGE.text = e.target.value; filter(); } };
+  box.onclick = (e) => {
+    const b = e.target.closest('[data-section],[data-room],[data-item],[data-back]');
+    if (!b) return;
+    if (b.dataset.section) {
+      const [k, page] = manageSections().find((x) => x[0] === b.dataset.section);
+      if (page === 'settings') MANAGE.part = k;
+      MANAGE.text = '';
+      openManage(page, page === 'settings');
+      $('.mhead[aria-current]', $('#' + page)).focus({ preventScroll: true });
+    } else if (b.dataset.room) { MANAGE.room = b.dataset.room; openManage('rooms', true); } else if (b.dataset.item) { MANAGE.item = b.dataset.item; openManage(box.id, true); } else openManage(box.id, false);
+  };
+}
+/** detail = มือถือเปิดฝั่งรายละเอียดทันที */
+function openManage(page, detail) {
+  const y = scrollY;
+  MANAGE.open = detail;
+  showPage(page, parentOf(page));
+  DRAW[page]();
+  if (innerWidth > 1000) scrollTo(0, y); // จอกว้างเห็นทั้งสองฝั่ง หน้าไม่ต้องกระโดด
+  if (detail) { const h = $('.editor h2', $('#' + page)); h.tabIndex = -1; h.focus({ preventScroll: true }); }
+}
+const itemButton = (kind, id, on, title, sub, more, find) => `<button type="button" class="mitem ${on ? 'on' : ''}" data-${kind}="${esc(id)}" data-find="${esc(find.toLowerCase())}" ${on ? 'aria-current="true"' : ''}><span><b>${esc(title)}</b><small>${esc(sub)}</small></span>${more}</button>`;
+const findBox = (count, hint) => (count > 6 ? `<label class="search">${icon('find')}<span class="vh">ค้นหา</span><input type="search" name="find" value="${esc(MANAGE.text)}" placeholder="${hint}"></label>` : '');
+const addButton = (kind, label) => `<button type="button" class="btn wide" data-${kind}="new">${icon('plus')}${label}</button>`;
 
 // ---------- ห้อง ----------
 let photos = null;
@@ -35,43 +68,29 @@ function drawRoomsPage() {
   loadPhotos();
   const box = $('#rooms');
   if (!MANAGE.room || !S.rooms.some((r) => r.id === MANAGE.room)) MANAGE.room = MANAGE.room === 'new' ? 'new' : (S.rooms[0] || {}).id || 'new';
-  const text = MANAGE.text.toLowerCase();
-  const rows = S.rooms.filter((r) => (!MANAGE.type || r.type === MANAGE.type) && (!text || (r.name + r.building).toLowerCase().includes(text)));
-  const count = (t) => S.rooms.filter((r) => !t || r.type === t).length;
-  show(box, `<div class="split"><h1>จัดการห้อง</h1><button type="button" class="btn main" data-room="new">${icon('plus')}เพิ่มห้อง</button></div>
-    <div class="row">${manageTabs('rooms')}<div class="chips" role="group" aria-label="ประเภทห้อง">${['', ...ROOM_TYPES].map((t) => `<button type="button" data-type="${t}" class="${MANAGE.type === t ? 'on' : ''}" aria-pressed="${MANAGE.type === t}">${t || 'ทั้งหมด'} ${count(t)}</button>`).join('')}</div><label class="search">${icon('find')}<span class="vh">ค้นหา</span><input type="search" name="find" value="${esc(MANAGE.text)}" placeholder="ค้นหาชื่อห้องหรืออาคาร"></label></div>
-    <div class="two even manage"><div class="rooms">${rows.map(roomCard).join('') || empty('ไม่พบห้อง')}</div><form class="card editor"></form></div>`);
+  const list = S.rooms.map((r) => {
+    const off = closureOn(S.closures, r.id, { date: today(), startTime: clock(), endTime: clock() + '~' });
+    return itemButton('room', r.id, r.id === MANAGE.room, r.name, `${r.type} · ${r.seats} ที่นั่ง`, r.active === 'ปิด' ? pill('off', 'ปิด') : off ? pill('off', 'ถึง ' + dayShort(off.endDate)) : '', r.name + r.building + r.type);
+  }).join('');
+  manageFrame(box, 'rooms', findBox(S.rooms.length, 'ค้นหาชื่อ อาคาร ประเภท') + list + addButton('room', 'เพิ่มห้อง'), '<form class="card editor"></form>');
   roomForm($('.editor', box), S.rooms.find((r) => r.id === MANAGE.room));
-  box.onclick = (e) => {
-    const b = e.target.closest('[data-room],[data-type]');
-    if (!b) return;
-    if (b.dataset.room) { MANAGE.room = b.dataset.room; drawRoomsPage(); showEditor(box); } else { MANAGE.type = b.dataset.type; drawRoomsPage(); }
-  };
-  box.onchange = (e) => { if (e.target.name === 'find') { MANAGE.text = e.target.value; drawRoomsPage(); } };
-}
-function roomCard(r) {
-  const on = MANAGE.room === r.id;
-  const off = closureOn(S.closures, r.id, { date: today(), startTime: clock(), endTime: clock() + '~' });
-  const pic = photoOf(r.id, 'main');
-  return `<article class="card room ${on ? 'on' : ''}"><div class="photo">${pic ? `<img src="${pic}" alt="${esc(r.name)}">` : 'ยังไม่มีรูป'}</div><div class="split"><h3>${esc(r.name)}</h3>${r.active === 'ปิด' ? pill('off', 'ปิดรับจอง') : off ? pill('off', 'ปิดถึง ' + dayShort(off.endDate)) : pill('ok', 'เปิดให้จอง')}</div>
-    <p class="mut">${esc(r.type)} · ${esc([r.building, r.floor].filter(Boolean).join(' '))}<br>${r.seats} ที่นั่ง · ${r.width} × ${r.length} ม.<br>${esc(r.fixtures.join(' · ')) || '-'}</p><button type="button" class="btn wide ${on ? 'main' : ''}" data-room="${r.id}">${icon('edit')}${on ? 'กำลังแก้ไข' : 'แก้ไข'}</button></article>`;
 }
 function roomForm(form, seen) {
   const r = seen || { name: '', type: ROOM_TYPES[0], building: '', floor: '', seats: '', width: '', length: '', stageWidth: 0, stageDepth: 0, openFrom: '07:00', openTo: '18:00', fixtures: [], section: 'building', active: 'ใช้' };
   let closures = seen ? closuresOf(seen.id) : [];
   const num = (name, label, step, cls, min, must = true) => field(label, input(name, r[name], `type="number" min="${min}" step="${step}" inputmode="decimal" ${must ? 'required' : ''}`), cls, must);
   const others = r.fixtures.filter((f) => !FIXTURES.includes(f));
-  show(form, `<h2>${seen ? 'แก้ไข' + esc(r.name) : 'เพิ่มห้อง'}</h2>${switchBox('active', 'เปิดให้จองห้องนี้', r.active !== 'ปิด')}
-    ${seen ? `<div class="photos">${Object.keys(SLOTS).map((k) => `<button type="button" class="photo" data-photo="${k}">${photoOf(r.id, k) ? `<img src="${photoOf(r.id, k)}" alt="${SLOTS[k]} กดเพื่อเปลี่ยน">` : `<span>${icon('plus')}<br>${SLOTS[k]}</span>`}</button>`).join('')}</div>` : note('', 'บันทึกห้องก่อน แล้วจึงเพิ่มรูปได้')}
+  show(form, `<div class="split"><h2>${seen ? esc(r.name) : 'เพิ่มห้อง'}</h2>${switchBox('active', 'เปิดให้จอง', r.active !== 'ปิด')}</div>
+    <div class="halves"><div class="stack">${seen ? `<div class="photos">${Object.keys(SLOTS).map((k) => `<button type="button" class="photo" data-photo="${k}">${photoOf(r.id, k) ? `<img src="${photoOf(r.id, k)}" alt="${SLOTS[k]} กดเพื่อเปลี่ยน">` : `<span>${icon('plus')}<br>${SLOTS[k]}</span>`}</button>`).join('')}</div>` : note('', 'บันทึกห้องก่อน แล้วจึงเพิ่มรูปได้')}
     <div class="fields">${field('ชื่อห้อง', input('name', r.name, 'maxlength="80" required'), 'f7', true)}${field('ประเภท', select('type', ROOM_TYPES, r.type), 'f5', true)}
       ${otherField('building', 'อาคาร', known(BUILDINGS, S.rooms.map((x) => x.building)), r.building, 'f6 m6')}${field('ชั้น', select('floor', [['', 'ไม่ระบุ'], ...known(FLOORS, [r.floor])], r.floor), 'f6 m6')}
       ${num('seats', 'ความจุ (ที่นั่ง)', 1, 'f4', 1)}${num('width', 'กว้าง (เมตร)', 0.1, 'f4 m6', 3)}${num('length', 'ยาว (เมตร)', 0.1, 'f4 m6', 3)}
       ${num('stageWidth', 'เวทีกว้าง (เมตร)', 0.1, 'f6 m6', 0, false)}${num('stageDepth', 'เวทีลึก (เมตร)', 0.1, 'f6 m6', 0, false)}
       ${field('เปิดให้จองตั้งแต่', select('openFrom', timesWith(r.openFrom), r.openFrom), 'f6 m6')}${field('ถึงเวลา', select('openTo', timesWith(r.openTo), r.openTo), 'f6 m6')}
       ${field('ส่วนที่ดูแลและตรวจคำขอ', select('section', Object.entries(SECTION), r.section))}</div>
-    <p class="mut">กว้างคือด้านที่ขนานกับเวที ตัวช่วยสร้างผังใช้ขนาดนี้คำนวณ ห้องที่ไม่มีเวทีใส่ 0</p>
-    <div><h3>อุปกรณ์ประจำห้อง</h3><div class="ticks">${FIXTURES.map((f) => `<label class="check"><input type="checkbox" name="fixtures" value="${f}" ${r.fixtures.includes(f) ? 'checked' : ''}><span>${f}</span></label>`).join('')}</div>${field('อื่น ๆ (คั่นด้วยจุลภาค)', input('more', others.join(', '), 'maxlength="300"'))}</div>
-    <div class="stack"><h3>ช่วงเวลาปิดใช้งาน</h3><div class="stack" data-p="closures"></div><button type="button" class="btn wide" data-add>${icon('plus')}เพิ่มช่วงปิดใช้งาน</button></div>
+    <p class="mut">กว้างคือด้านที่ขนานกับเวที ตัวช่วยสร้างผังใช้ขนาดนี้คำนวณ ห้องที่ไม่มีเวทีใส่ 0</p></div>
+    <div class="stack"><div><h3>อุปกรณ์ประจำห้อง</h3><div class="ticks">${FIXTURES.map((f) => `<label class="check"><input type="checkbox" name="fixtures" value="${f}" ${r.fixtures.includes(f) ? 'checked' : ''}><span>${f}</span></label>`).join('')}</div>${field('อื่น ๆ (คั่นด้วยจุลภาค)', input('more', others.join(', '), 'maxlength="300"'))}</div>
+    <div class="stack"><h3>ช่วงเวลาปิดใช้งาน</h3><div class="stack" data-p="closures"></div><button type="button" class="btn wide" data-add>${icon('plus')}เพิ่มช่วงปิดใช้งาน</button></div></div></div>
     <button class="btn main big wide">บันทึกข้อมูลห้อง</button>`);
   const drawClosures = (changed) => show($('[data-p=closures]', form), (closures.map((c, i) => `<div class="off-row"><span><b>${c.startDate === c.endDate ? dayFull(c.startDate) : dayShort(c.startDate) + ' ถึง ' + dayYear(c.endDate)}</b> · ${c.startTime ? span(c) + ' น.' : 'ทั้งวัน'}<br><span class="mut">${esc(c.reason)}${c.roomId === '*' ? ' · ทุกห้อง' : ''}</span></span><button type="button" class="btn icon ghost bad-text" data-drop="${i}" aria-label="ลบช่วงปิด ${esc(c.reason)}">${icon('x')}</button></div>`).join('') || '<p class="mut">ไม่มีช่วงปิด</p>') + (changed ? note('warn', 'ยังไม่มีผลจนกว่าจะกดบันทึกข้อมูลห้อง') : ''));
   drawClosures();
@@ -154,26 +173,14 @@ function drawStockPage(section) {
   const box = $(av ? '#gear' : '#stock');
   const all = S.items.filter((i) => i.section === section);
   if (!all.some((i) => i.id === MANAGE.item) && MANAGE.item !== 'new') MANAGE.item = (all[0] || {}).id || 'new';
-  const text = MANAGE.text.toLowerCase();
-  const rows = all.filter((i) => (!MANAGE.category || i.category === MANAGE.category) && (!text || (i.name + i.store + S.units.filter((u) => u.itemId === i.id).map((u) => u.code).join()).toLowerCase().includes(text)));
-  const cats = ['', ...new Set(all.map((i) => i.category))];
   const bad = av ? S.units.filter((u) => u.state === 'ส่งซ่อม' || u.state === 'ชำรุด').map((u) => [u.code, (all.find((i) => i.id === u.itemId) || {}).name + (u.note ? ' · ' + u.note : ''), u.state]) : all.filter((i) => i.broken).map((i) => [`${i.name} ${i.broken} ${i.unit}`, i.repairNote || 'ไม่ได้ระบุอาการ', 'ส่งซ่อม']);
-  show(box, `<div class="split"><h1>${av ? 'อุปกรณ์โสตฯ' : 'โต๊ะและเก้าอี้'}</h1><button type="button" class="btn main" data-item="new">${icon('plus')}${av ? 'เพิ่มอุปกรณ์' : 'เพิ่มรายการ'}</button></div>
-    <div class="row">${manageTabs(av ? 'gear' : 'stock')}${cats.length > 2 ? `<div class="chips" role="group" aria-label="หมวด">${cats.map((c) => `<button type="button" data-cat="${esc(c)}" class="${MANAGE.category === c ? 'on' : ''}" aria-pressed="${MANAGE.category === c}">${esc(c) || 'ทั้งหมด'} ${all.filter((i) => !c || i.category === c).length}</button>`).join('')}</div>` : ''}<label class="search">${icon('find')}<span class="vh">ค้นหา</span><input type="search" name="find" value="${esc(MANAGE.text)}" placeholder="${av ? 'ค้นหาชื่อหรือรหัสอุปกรณ์' : 'ค้นหาชื่อรายการหรือที่เก็บ'}"></label></div>
-    <div class="two even manage"><div class="stack"><div class="card">${STOCK_KEY}<table class="stocks"><thead><tr><th>รายการ</th><th class="r">ทั้งหมด</th><th class="r">พร้อมใช้</th><th class="r only-d">ใช้วันนี้</th><th class="r only-d">ซ่อมหรือชำรุด</th><th><span class="vh">แก้ไข</span></th></tr></thead><tbody>${rows.map((i) => {
-      const c = counts(i);
-      const on = i.id === MANAGE.item;
-      return `<tr class="${on ? 'on' : ''}"><td><b>${esc(i.name)}</b>${i.active === 'ปิด' ? ' <span class="mut">(ปิดให้ขอใช้)</span>' : ''}${i.usable <= i.lowAt && i.lowAt ? ' ' + pill('wait', 'เหลือน้อย') : ''}${meter(c)}</td><td class="r">${c.total}</td><td class="r"><b>${c.ready}</b></td><td class="r only-d">${c.used}</td><td class="r only-d">${c.broken}</td><td class="r"><button type="button" class="btn small ${on ? 'main' : ''}" data-item="${i.id}" aria-label="แก้ไข${esc(i.name)}">${icon('edit')}<span class="only-d">${on ? 'กำลังแก้ไข' : 'แก้ไข'}</span></button></td></tr>`;
-    }).join('')}</tbody></table>${rows.length ? '' : empty('ไม่พบรายการ')}</div>
-      <div class="card"><h2>${av ? 'รายการชำรุดและส่งซ่อม' : 'ส่งซ่อม'}</h2>${bad.length ? `<ul class="list">${bad.map(([a, b, s]) => `<li><span><b>${esc(a)}</b><br><span class="mut">${esc(b)}</span></span>${pill(s === 'ชำรุด' ? 'no' : 'wait', s)}</li>`).join('')}</ul>` : empty('ไม่มีรายการส่งซ่อม')}</div></div>
-    <form class="card editor"></form></div>`);
+  const list = all.map((i) => {
+    const c = counts(i);
+    return itemButton('item', i.id, i.id === MANAGE.item, i.name, `พร้อมใช้ ${c.ready} จาก ${c.total} ${i.unit}`, i.active === 'ปิด' ? pill('off', 'ปิด') : i.usable <= i.lowAt && i.lowAt ? pill('wait', 'เหลือน้อย') : c.broken ? pill('no', 'ซ่อม ' + c.broken) : '', i.name + i.store + i.category + S.units.filter((u) => u.itemId === i.id).map((u) => u.code).join());
+  }).join('');
+  manageFrame(box, av ? 'gear' : 'stock', findBox(all.length, av ? 'ค้นหาชื่อหรือรหัส' : 'ค้นหาชื่อหรือที่เก็บ') + list + addButton('item', av ? 'เพิ่มอุปกรณ์' : 'เพิ่มรายการ'), `<form class="card editor"></form>
+    ${bad.length ? `<div class="card"><h2>${av ? 'รายการชำรุดและส่งซ่อม' : 'ส่งซ่อม'}</h2><ul class="list">${bad.map(([a, b, x]) => `<li><span><b>${esc(a)}</b><br><span class="mut">${esc(b)}</span></span>${pill(x === 'ชำรุด' ? 'no' : 'wait', x)}</li>`).join('')}</ul></div>` : ''}`);
   itemForm($('.editor', box), section, all.find((i) => i.id === MANAGE.item));
-  box.onclick = (e) => {
-    const b = e.target.closest('[data-item],[data-cat]');
-    if (!b) return;
-    if (b.dataset.item) { MANAGE.item = b.dataset.item; drawStockPage(section); showEditor(box); } else { MANAGE.category = b.dataset.cat; drawStockPage(section); }
-  };
-  box.onchange = (e) => { if (e.target.name === 'find') { MANAGE.text = e.target.value; drawStockPage(section); } };
 }
 function itemForm(form, section, seen) {
   const av = section === 'av';
@@ -181,12 +188,12 @@ function itemForm(form, section, seen) {
   let units = seen ? S.units.filter((u) => u.itemId === i.id).map((u) => ({ ...u })) : [];
   const c = seen && counts(i);
   const n = (name, label, cls, must = true) => field(label, input(name, i[name], `type="number" min="0" max="9999" inputmode="numeric" ${must ? 'required' : ''}`), cls, must);
-  show(form, `<h2>${seen ? esc(i.name) : av ? 'เพิ่มอุปกรณ์' : 'เพิ่มรายการ'}</h2>${c ? `<div class="trio"><div class="a"><b>${c.ready}</b>พร้อมใช้</div><div class="b"><b>${c.used}</b>${av ? 'ใช้หรือยืมออก' : 'ใช้วันนี้'}</div><div class="c"><b>${c.broken}</b>ซ่อมหรือชำรุด</div></div><p class="mut">จำนวนที่ใช้วันนี้นับจากการจองให้เอง</p>` : ''}
-    ${switchBox('active', 'เปิดให้ขอใช้ในฟอร์มจอง', i.active !== 'ปิด')}<div class="fields">${av ? '' : n('total', 'จำนวนทั้งหมด', 'f6 m6') + n('broken', 'ซ่อมหรือชำรุด', 'f6 m6')}
+  show(form, `<div class="split"><h2>${seen ? esc(i.name) : av ? 'เพิ่มอุปกรณ์' : 'เพิ่มรายการ'}</h2>${switchBox('active', 'เปิดให้ขอใช้', i.active !== 'ปิด')}</div>${c ? `<div class="trio"><div class="a"><b>${c.ready}</b>พร้อมใช้</div><div class="b"><b>${c.used}</b>${av ? 'ใช้หรือยืมออก' : 'ใช้วันนี้'}</div><div class="c"><b>${c.broken}</b>ซ่อมหรือชำรุด</div></div>${meter(c)}<p class="mut">จำนวนที่ใช้วันนี้นับจากการจองให้เอง</p>` : ''}
+    <div class="${av || i.role === 'table' ? 'halves' : ''}"><div class="fields">${av ? '' : n('total', 'จำนวนทั้งหมด', 'f6 m6') + n('broken', 'ซ่อมหรือชำรุด', 'f6 m6')}
       ${field('ชื่อ', input('name', i.name, 'maxlength="60" required'), '', true)}${otherField('category', 'หมวด', known(CATEGORY[section], S.items.filter((x) => x.section === section).map((x) => x.category)), i.category, 'f6 m6')}${otherField('unit', 'หน่วยนับ', known(UNITS, S.items.map((x) => x.unit)), i.unit, 'f6 m6')}
       ${otherField('store', 'ที่เก็บ', known(STORES, S.items.map((x) => x.store)), i.store, 'f6 m6', false)}${n('lowAt', 'แจ้งเตือนเมื่อเหลือ', 'f6 m6', false)}${av ? '' : field('อาการที่ส่งซ่อม', input('repairNote', i.repairNote, 'maxlength="200"'))}</div>
     ${i.role === 'table' ? `<div class="box"><h3>ค่าที่ตัวช่วยสร้างผังใช้</h3><div class="fields">${field('ความยาวโต๊ะ', select('tableCm', [60, 75, 90, 120, 150, 180, 240].map((x) => [x, x + ' ซม.']), i.tableCm), 'f6 m6')}${field('เก้าอี้ต่อด้าน', select('perSide', [1, 2, 3, 4].map((x) => [x, x + ' ตัว']), i.perSide), 'f6 m6')}</div><p class="mut" data-p="per"></p></div>` : ''}
-    ${av ? `<div class="stack"><h3>สถานะรายชิ้น</h3><div class="stack" data-p="units"></div><button type="button" class="btn wide" data-add>${icon('plus')}เพิ่มชิ้น</button></div>` : ''}<button class="btn main big wide">บันทึกข้อมูล</button>`);
+    ${av ? `<div class="stack"><h3>สถานะรายชิ้น</h3><div class="stack" data-p="units"></div><button type="button" class="btn wide" data-add>${icon('plus')}เพิ่มชิ้น</button></div>` : ''}</div><button class="btn main big wide">บันทึกข้อมูล</button>`);
   const el = form.elements;
   const perText = () => { if (el.perSide) $('[data-p=per]', form).textContent = `จัดด้านเดียวได้ ${el.perSide.value} ที่ จัด 2 ด้านได้ ${el.perSide.value * 2} ที่`; };
   const drawUnits = () => { if (av) show($('[data-p=units]', form), units.map((u, k) => `<div class="unit"><input value="${esc(u.code)}" data-u="${k}" data-k="code" maxlength="30" aria-label="รหัสชิ้นที่ ${k + 1}" required><select data-u="${k}" data-k="state" aria-label="สถานะของ ${esc(u.code)}">${options(UNIT_STATES, u.state)}</select><button type="button" class="btn icon ghost bad-text" data-drop="${k}" aria-label="ลบ ${esc(u.code)}">${icon('x')}</button><input class="wide" value="${esc(u.note)}" data-u="${k}" data-k="note" maxlength="150" placeholder="หมายเหตุ เช่น อาการเสีย หรือผู้ยืม" aria-label="หมายเหตุของ ${esc(u.code)}"></div>`).join('') || '<p class="mut">ยังไม่มีชิ้น กดเพิ่มเพื่อให้ระบบนับจำนวน</p>'); };
@@ -217,38 +224,53 @@ function drawSettings() {
   const box = $('#settings');
   let steps = S.approvers.map((x) => ({ ...x }));
   let people = S.staff.map((x) => ({ ...x }));
-  show(box, `<h1>ตั้งค่า</h1><div class="row">${manageTabs('settings')}</div><div class="two even"><form class="card" id="setForm"></form><form class="card" id="staffForm"></form></div>`);
-  const form = $('#setForm');
-  const staff = $('#staffForm');
-  show(form, `<h2>ประกาศและลำดับการอนุมัติ</h2>${field('ประกาศหน้าแรก', `<textarea name="announcement" maxlength="300" placeholder="เว้นว่างถ้าไม่มีประกาศ">${esc(S.announcement)}</textarea>`)}${field('ใครบันทึกผลแทนผู้อนุมัติได้', select('recorders', S.recorderChoices, S.recorders))}
-    <h3>ลำดับการอนุมัติ</h3><p class="mut">ขั้นที่ 1 ส่งคำขอ และขั้นที่ 2 เจ้าหน้าที่ตรวจ มีเสมอ ขั้นต่อจากนั้นปรับได้ที่นี่ มีผลกับคำขอใหม่เท่านั้น</p><div class="stack" data-p="steps"></div><button type="button" class="btn wide" data-add>${icon('plus')}เพิ่มขั้น</button><button class="btn main big wide">บันทึกการตั้งค่า</button>`);
-  const drawSteps = () => show($('[data-p=steps]', form), steps.map((s, i) => `<div class="part"><div class="split"><b>ขั้นที่ ${i + 3}</b><div class="row"><button type="button" class="btn icon ghost" data-move="${i}|-1" aria-label="เลื่อนขึ้น" ${i ? '' : 'disabled'}>${icon('up')}</button><button type="button" class="btn icon ghost" data-move="${i}|1" aria-label="เลื่อนลง" ${i < steps.length - 1 ? '' : 'disabled'}>${icon('down')}</button><button type="button" class="btn icon ghost bad-text" data-drop="${i}" aria-label="ลบขั้น ${esc(s.name)}">${icon('x')}</button></div></div>
-    <div class="fields">${field('ชื่อขั้น', `<input data-i="${i}" data-k="name" value="${esc(s.name)}" maxlength="60" required>`, 'f7 m7', true)}${field('ชื่อย่อ', `<input data-i="${i}" data-k="short" value="${esc(s.short)}" maxlength="16" required>`, 'f5 m5', true)}${field('ชื่อผู้อนุมัติ (แสดงในใบอนุญาต)', `<input data-i="${i}" data-k="person" value="${esc(s.person)}" maxlength="100">`)}${field('อีเมลแจ้งเตือน (ถ้าต้องการ)', `<input type="email" data-i="${i}" data-k="email" value="${esc(s.email)}">`)}</div>
-    <label class="switch"><span>ใช้ขั้นนี้</span><input type="checkbox" role="switch" data-i="${i}" data-k="active" ${s.active !== 'ปิด' ? 'checked' : ''}></label></div>`).join('') || note('warn', 'ไม่มีขั้นอนุมัติ คำขอจะอนุมัติทันทีเมื่อเจ้าหน้าที่ตรวจครบ'));
+  const part = MANAGE.part;
+  manageFrame(box, part, '', '<form class="card editor"></form>');
+  const form = $('.editor', box);
+  // ประกาศกับลำดับการอนุมัติบันทึกด้วยคำสั่งเดียวกัน ส่วนที่ไม่ได้เปิดอยู่ส่งค่าเดิม
+  const saveSettings = (change) => act(['กำลังบันทึกการตั้งค่า'], 'บันทึกไม่สำเร็จ', 'บันทึกการตั้งค่าแล้ว', () => api('staffSaveSettings', { announcement: S.announcement, recorders: S.recorders, approvers: S.approvers, ...change }), drawSettings);
+  // แถวที่ขยายอยู่ ช่องที่กรอกไม่ครบในแถวที่พับไว้ต้องเปิดให้เห็น
+  const opened = new Set();
+  form.addEventListener('invalid', (e) => { const d = e.target.closest('details'); if (d) d.open = true; }, true);
+  form.addEventListener('toggle', (e) => { const x = (part === 'steps' ? steps : people)[e.target.dataset.row]; if (e.target.open) opened.add(x); else opened.delete(x); }, true);
+  const fold = (x, i, title, sub, more, content) => `<details class="fold" data-row="${i}" ${opened.has(x) ? 'open' : ''}><summary><span><b>${title}</b><small>${sub}</small></span>${more}${icon('down')}</summary><div class="stack">${content}</div></details>`;
+  if (part === 'news') {
+    show(form, `<h2>ประกาศหน้าแรก</h2>${field('ข้อความประกาศ', `<textarea name="announcement" maxlength="300" placeholder="เว้นว่างถ้าไม่มีประกาศ">${esc(S.announcement)}</textarea>`)}<p class="mut">แสดงบนหน้าภาพรวมของครูทุกคน</p><button class="btn main big wide">บันทึกประกาศ</button>`);
+    form.onsubmit = (e) => { e.preventDefault(); saveSettings({ announcement: form.elements.announcement.value }); };
+    return;
+  }
+  if (part === 'people') { peopleForm(); return; }
+  show(form, `<h2>ลำดับการอนุมัติ</h2>${field('ใครบันทึกผลแทนผู้อนุมัติได้', select('recorders', S.recorderChoices, S.recorders))}
+    <p class="mut">ขั้นที่ 1 ส่งคำขอ และขั้นที่ 2 เจ้าหน้าที่ตรวจ มีเสมอ ขั้นต่อจากนั้นปรับได้ที่นี่ มีผลกับคำขอใหม่เท่านั้น</p><div class="stack tight" data-p="steps"></div><button type="button" class="btn wide" data-add>${icon('plus')}เพิ่มขั้น</button><button class="btn main big wide">บันทึกลำดับการอนุมัติ</button>`);
+  const drawSteps = () => show($('[data-p=steps]', form), steps.map((s, i) => fold(s, i, `ขั้นที่ ${i + 3} ${esc(s.name)}`, esc(s.person || 'ยังไม่ได้ใส่ชื่อผู้อนุมัติ'), s.active === 'ปิด' ? pill('off', 'ไม่ใช้') : '', `<div class="fields">${field('ชื่อขั้น', `<input data-i="${i}" data-k="name" value="${esc(s.name)}" maxlength="60" required>`, 'f8 m7', true)}${field('ชื่อย่อ', `<input data-i="${i}" data-k="short" value="${esc(s.short)}" maxlength="16" required>`, 'f4 m5', true)}${field('ชื่อผู้อนุมัติ (แสดงในใบอนุญาต)', `<input data-i="${i}" data-k="person" value="${esc(s.person)}" maxlength="100">`, 'f6')}${field('อีเมลแจ้งเตือน (ถ้าต้องการ)', `<input type="email" data-i="${i}" data-k="email" value="${esc(s.email)}">`, 'f6')}</div>
+    <label class="switch"><span>ใช้ขั้นนี้</span><input type="checkbox" role="switch" data-i="${i}" data-k="active" ${s.active !== 'ปิด' ? 'checked' : ''}></label>
+    <div class="row"><button type="button" class="btn small" data-move="${i}|-1" ${i ? '' : 'disabled'}>${icon('up')}เลื่อนขึ้น</button><button type="button" class="btn small" data-move="${i}|1" ${i < steps.length - 1 ? '' : 'disabled'}>${icon('down')}เลื่อนลง</button><button type="button" class="btn small bad-text" data-drop="${i}">${icon('x')}ลบขั้นนี้</button></div>`)).join('') || note('warn', 'ไม่มีขั้นอนุมัติ คำขอจะอนุมัติทันทีเมื่อเจ้าหน้าที่ตรวจครบ'));
   drawSteps();
   form.oninput = (e) => { const { i, k } = e.target.dataset; if (i) steps[i][k] = k === 'active' ? (e.target.checked ? 'ใช้' : 'ปิด') : e.target.value; };
   form.onclick = (e) => {
     const b = e.target.closest('[data-move],[data-drop],[data-add]');
     if (!b) return;
-    if (b.dataset.move) { const [i, by] = b.dataset.move.split('|').map(Number); [steps[i], steps[i + by]] = [steps[i + by], steps[i]]; } else if (b.dataset.drop) steps.splice(Number(b.dataset.drop), 1); else steps.push({ id: '', name: '', short: '', person: '', email: '', active: 'ใช้' });
+    if (b.dataset.move) { const [i, by] = b.dataset.move.split('|').map(Number); [steps[i], steps[i + by]] = [steps[i + by], steps[i]]; } else if (b.dataset.drop) steps.splice(Number(b.dataset.drop), 1); else { steps.push({ id: '', name: '', short: '', person: '', email: '', active: 'ใช้' }); opened.add(steps[steps.length - 1]); }
     drawSteps();
   };
-  form.onsubmit = (e) => { e.preventDefault(); const f = Object.fromEntries(new FormData(form)); act(['กำลังบันทึกการตั้งค่า'], 'บันทึกไม่สำเร็จ', 'บันทึกการตั้งค่าแล้ว', () => api('staffSaveSettings', { announcement: f.announcement, recorders: f.recorders, approvers: steps }), drawSettings); };
+  form.onsubmit = (e) => { e.preventDefault(); saveSettings({ recorders: form.elements.recorders.value, approvers: steps }); };
 
-  const ROLES = [[SECTION.building, 'อาคารสถานที่'], [SECTION.av, 'โสตฯ'], [FULL, 'สิทธิ์เต็ม ทำได้ทั้งสองส่วน'], ['ผู้บริหาร', 'ผู้บริหาร ดูอย่างเดียว']];
-  show(staff, `<h2>รายชื่อเจ้าหน้าที่และผู้บริหาร</h2><p class="mut">อีเมลแจ้งเตือนส่งถึงทุกคนในส่วนที่เกี่ยวข้อง และผู้ที่มีสิทธิ์เต็ม</p><div class="stack" data-p="people"></div><button type="button" class="btn wide" data-add>${icon('plus')}เพิ่มเจ้าหน้าที่</button><button class="btn main big wide">บันทึกรายชื่อ</button>`);
-  const drawPeople = () => show($('[data-p=people]', staff), people.map((p, i) => `<div class="part"><div class="fields">${field('ชื่อ', `<input data-i="${i}" data-k="name" value="${esc(p.name)}" maxlength="100" required>`, 'f6', true)}${field('สิทธิ์', `<select data-i="${i}" data-k="role">${options(ROLES, p.role)}</select>`, 'f6')}${field('อีเมลโรงเรียน', `<input type="email" data-i="${i}" data-k="email" value="${esc(p.email)}" required>`, '', true)}</div>
-    ${p.email === S.me.email ? '<p class="mut">บัญชีของท่าน</p>' : `<div class="split">${S.me.owner && p.hasPassword !== undefined ? `<button type="button" class="btn ghost back" data-password="${esc(p.email)}">${p.hasPassword ? 'ตั้งรหัสผ่านใหม่ให้' : 'ตั้งรหัสผ่านให้'}</button>` : '<span></span>'}<button type="button" class="btn icon ghost bad-text" data-drop="${i}" aria-label="เอา ${esc(p.name)} ออก">${icon('x')}</button></div>`}</div>`).join(''));
-  drawPeople();
-  staff.oninput = (e) => { const { i, k } = e.target.dataset; if (i) people[i][k] = e.target.value; };
-  staff.onclick = async (e) => {
-    const b = e.target.closest('[data-drop],[data-add],[data-password]');
-    if (!b) return;
-    if (b.dataset.password) { givePassword(b.dataset.password); return; }
-    if (b.dataset.drop) people.splice(Number(b.dataset.drop), 1); else people.push({ email: '', name: '', role: SECTION.building });
+  function peopleForm() {
+    const ROLES = [[SECTION.building, 'อาคารสถานที่'], [SECTION.av, 'โสตฯ'], [FULL, 'สิทธิ์เต็ม ทำได้ทั้งสองส่วน'], ['ผู้บริหาร', 'ผู้บริหาร ดูอย่างเดียว']];
+    show(form, `<h2>เจ้าหน้าที่และผู้บริหาร</h2><p class="mut">อีเมลแจ้งเตือนส่งถึงทุกคนในส่วนที่เกี่ยวข้อง และผู้ที่มีสิทธิ์เต็ม</p><div class="stack tight" data-p="people"></div><button type="button" class="btn wide" data-add>${icon('plus')}เพิ่มเจ้าหน้าที่</button><button class="btn main big wide">บันทึกรายชื่อ</button>`);
+    const drawPeople = () => show($('[data-p=people]', form), people.map((p, i) => fold(p, i, esc(p.name) || 'เจ้าหน้าที่ใหม่', esc(p.email), `<span class="tag">${esc(p.role)}</span>` + (p.hasPassword === false ? pill('wait', 'ยังไม่ตั้งรหัส') : ''), `<div class="fields">${field('ชื่อ', `<input data-i="${i}" data-k="name" value="${esc(p.name)}" maxlength="100" required>`, 'f6', true)}${field('สิทธิ์', `<select data-i="${i}" data-k="role">${options(ROLES, p.role)}</select>`, 'f6')}${field('อีเมลโรงเรียน', `<input type="email" data-i="${i}" data-k="email" value="${esc(p.email)}" required>`, '', true)}</div>
+      ${p.email === S.me.email ? '<p class="mut">บัญชีของท่าน</p>' : `<div class="row">${S.me.owner && p.hasPassword !== undefined ? `<button type="button" class="btn small" data-password="${esc(p.email)}">${p.hasPassword ? 'ตั้งรหัสผ่านใหม่ให้' : 'ตั้งรหัสผ่านให้'}</button>` : ''}<button type="button" class="btn small bad-text" data-drop="${i}">${icon('x')}เอาออกจากรายชื่อ</button></div>`}`)).join(''));
     drawPeople();
-  };
-  staff.onsubmit = (e) => { e.preventDefault(); act(['กำลังบันทึกรายชื่อ'], 'บันทึกไม่สำเร็จ', 'บันทึกรายชื่อแล้ว', () => api('staffSaveStaff', { rows: people.map(({ email, name, role }) => ({ email, name, role })), seen: S.staff }), drawSettings); };
+    form.oninput = (e) => { const { i, k } = e.target.dataset; if (i) people[i][k] = e.target.value; };
+    form.onclick = async (e) => {
+      const b = e.target.closest('[data-drop],[data-add],[data-password]');
+      if (!b) return;
+      if (b.dataset.password) { givePassword(b.dataset.password); return; }
+      if (b.dataset.drop) people.splice(Number(b.dataset.drop), 1); else { people.push({ email: '', name: '', role: SECTION.building }); opened.add(people[people.length - 1]); }
+      drawPeople();
+    };
+    form.onsubmit = (e) => { e.preventDefault(); act(['กำลังบันทึกรายชื่อ'], 'บันทึกไม่สำเร็จ', 'บันทึกรายชื่อแล้ว', () => api('staffSaveStaff', { rows: people.map(({ email, name, role }) => ({ email, name, role })), seen: S.staff }), drawSettings); };
+  }
 }
 async function givePassword(email) {
   const f = await ask('ตั้งรหัสผ่านให้เจ้าหน้าที่', `<p>${esc(email)}</p>${field('รหัสผ่านชั่วคราว', input('password', '', 'autocomplete="off" required'))}<p class="mut">อย่างน้อย 8 ตัว มีทั้งตัวอักษรและตัวเลข ระบบจะให้เจ้าตัวเปลี่ยนเมื่อเข้าใช้งานครั้งแรก</p>`, 'ตั้งรหัสผ่าน');
