@@ -385,6 +385,7 @@ const DRAW = { home: () => drawHome(), calendar: () => calendar.draw(), queue: (
 async function go(page) {
   if (page === 'book' && !$('#book').innerHTML) { book({}); return; }
   MANAGE.open = false;
+  MANAGE.shut = innerWidth <= 1000 && !isAv(); // จอเล็กเริ่มแบบยุบ เห็นหัวข้อครบ
   showPage(page, parentOf(page));
   if (DRAW[page]) DRAW[page]();
   // ข้อมูลเก่ากว่า 1 นาทีให้โหลดใหม่ เฉพาะหน้าที่ไม่มีฟอร์มกรอกค้าง

@@ -1,7 +1,9 @@
 // จัดการข้อมูลหลัก: ห้อง โต๊ะและเก้าอี้ อุปกรณ์โสตฯ และการตั้งค่า
 
-const BUILDINGS = ['อาคาร 1', 'อาคาร 2', 'อาคาร 3', 'อาคาร 4', 'อาคารเอนกประสงค์'];
-const FLOORS = ['ชั้น 1', 'ชั้น 2', 'ชั้น 3', 'ชั้น 4', 'ชั้น 5'];
+const OUTSIDE = 'นอกอาคาร';
+const FLOORS = { 'อาคาร 1': 3, 'อาคาร 2': 3, 'อาคาร 3': 4, 'อาคาร 4': 4, 'อาคาร 5': 7, [OUTSIDE]: 0 }; // จำนวนชั้นของแต่ละอาคาร
+/** ชั้นที่เลือกได้ของอาคาร อาคารที่พิมพ์เองให้เลือกได้ถึงชั้นสูงสุดที่มี */
+const floorsOf = (building) => Array.from({ length: building in FLOORS ? FLOORS[building] : Math.max(...Object.values(FLOORS)) }, (_, i) => 'ชั้น ' + (i + 1));
 const FIXTURES = ['โปรเจกเตอร์', 'จอทีวี', 'จอ LED', 'ไมค์', 'เครื่องเสียง', 'ไวท์บอร์ด', 'แอร์', 'คอมพิวเตอร์', 'ไฟเวที'];
 const CLOSE_REASONS = ['ปิดปรับปรุงห้อง', 'วันหยุดราชการ', 'วันหยุดโรงเรียน', 'งานของโรงเรียน', 'ล้างเครื่องปรับอากาศ'];
 const UNITS = ['ตัว', 'เครื่อง', 'ชุด', 'แผ่น', 'จอ', 'อัน'];
@@ -9,7 +11,7 @@ const STORES = ['ห้องเก็บของ อาคาร 1', 'ห้�
 const CATEGORY = { building: ['โต๊ะ', 'เก้าอี้', 'อื่น ๆ'], av: ['ภาพ', 'เสียง', 'คอมพิวเตอร์', 'ถ่ายภาพ'] };
 const UNIT_STATES = ['พร้อมใช้', 'ยืมออก', 'ส่งซ่อม', 'ชำรุด'];
 const SLOTS = { main: 'รูปหลัก', back: 'รูปมุมหลัง', stage: 'รูปเวที' };
-const MANAGE = { text: '', room: null, item: null, part: 'news', open: false }; // open = มือถือกำลังดูรายละเอียด
+const MANAGE = { text: '', room: null, item: null, part: 'news', open: false, shut: false }; // open = มือถือกำลังดูรายละเอียด, shut = ยุบรายการของหัวข้อที่เลือก
 const known = (list, more) => [...new Set([...list, ...more.filter(Boolean)])];
 const switchBox = (name, label, on) => `<label class="switch"><span>${label}</span><input type="checkbox" role="switch" name="${name}" value="yes" ${on ? 'checked' : ''}></label>`;
 
@@ -18,22 +20,30 @@ function manageSections() {
   const count = (section) => S.items.filter((i) => i.section === section).length + ' รายการ';
   const gear = ['gear', 'gear', 'mic', 'อุปกรณ์โสตฯ', count('av')];
   if (isAv()) return [gear];
-  const stock = [['rooms', 'rooms', 'door', 'ห้อง', S.rooms.length + ' ห้อง'], ['stock', 'stock', 'grid', 'โต๊ะและเก้าอี้', count('building')]];
+  const stock = [['rooms', 'rooms', 'door', 'สถานที่', S.rooms.length + ' แห่ง'], ['stock', 'stock', 'grid', 'โต๊ะและเก้าอี้', count('building')]];
   if (!S.can.manage) return stock;
   return [...stock, gear, ['news', 'settings', 'info', 'ประกาศหน้าแรก', S.announcement ? 'กำลังแสดงประกาศ' : 'ไม่มีประกาศ'],
     ['steps', 'settings', 'ok', 'ลำดับการอนุมัติ', S.approvers.filter((x) => x.active !== 'ปิด').length + 2 + ' ขั้น'], ['people', 'settings', 'users', 'เจ้าหน้าที่และผู้บริหาร', S.staff.length + ' คน']];
 }
-/** หัวข้อหลักเป็นการ์ดทางซ้าย การ์ดที่เลือกขยายเป็นรายการ ส่วนรายละเอียดอยู่ทางขวา มือถือแสดงทีละฝั่ง */
+/** หัวข้อหลักเป็นการ์ดทางซ้าย การ์ดที่เลือกขยายเป็นรายการและกดซ้ำเพื่อยุบ ส่วนรายละเอียดอยู่ทางขวา มือถือแสดงทีละฝั่ง */
 function manageFrame(box, key, list, body) {
-  show(box, `<h1>${isAv() ? 'อุปกรณ์โสตฯ' : 'ข้อมูลหลัก'}</h1><div class="master ${MANAGE.open ? 'open' : ''}"><nav class="mlist" aria-label="หัวข้อข้อมูล">${manageSections().map(([k, , i, title, sum]) => `<div class="mcard ${k === key ? 'on' : ''}"><button type="button" class="mhead" data-section="${k}" ${k === key ? 'aria-current="true"' : ''}>${icon(i)}<span><b>${title}</b><small>${sum}</small></span>${icon(k === key && list ? 'down' : 'right')}</button>${k === key && list ? `<div class="mitems">${list}</div>` : ''}</div>`).join('')}</nav>
+  show(box, `<h1>${isAv() ? 'อุปกรณ์โสตฯ' : 'ข้อมูลหลัก'}</h1><div class="master ${MANAGE.open ? 'open' : ''}"><nav class="mlist" aria-label="หัวข้อข้อมูล">${manageSections().map(([k, , i, title, sum]) => `<div class="mcard ${k === key ? 'on' : ''} ${k === key && list && !MANAGE.shut ? 'wide' : ''}"><button type="button" class="mhead" data-section="${k}" ${k === key ? 'aria-current="true"' : ''} ${k === key && list ? `aria-expanded="${!MANAGE.shut}"` : ''}>${icon(i)}<span><b>${title}</b><small>${sum}</small></span>${icon(k === key && list ? 'down' : 'right')}</button>${k === key && list ? `<div class="mitems" ${MANAGE.shut ? 'hidden' : ''}>${list}</div>` : ''}</div>`).join('')}</nav>
     <div class="mbody stack"><button type="button" class="btn ghost back mback" data-back>${icon('left')}กลับไปรายการ</button>${body}</div></div>`);
   const filter = () => { const q = MANAGE.text.toLowerCase(); $$('.mitem[data-find]', box).forEach((b) => { b.hidden = !b.dataset.find.includes(q); }); };
   filter();
+  const picked = $('.mitem.on', box);
+  if (picked) { const l = picked.parentNode; l.scrollTop = picked.offsetTop - l.offsetTop - 60; }
   box.oninput = (e) => { if (e.target.name === 'find') { MANAGE.text = e.target.value; filter(); } };
   box.onclick = (e) => {
     const b = e.target.closest('[data-section],[data-room],[data-item],[data-back]');
     if (!b) return;
-    if (b.dataset.section) {
+    if (b.dataset.section === key && list) { // ยุบหรือขยายโดยไม่วาดใหม่ ข้อมูลที่กรอกค้างทางขวาไม่หาย
+      MANAGE.shut = !MANAGE.shut;
+      $('.mitems', box).hidden = MANAGE.shut;
+      b.parentNode.classList.toggle('wide', !MANAGE.shut);
+      b.setAttribute('aria-expanded', String(!MANAGE.shut));
+    } else if (b.dataset.section) {
+      MANAGE.shut = false;
       const [k, page] = manageSections().find((x) => x[0] === b.dataset.section);
       if (page === 'settings') MANAGE.part = k;
       MANAGE.text = '';
@@ -72,7 +82,7 @@ function drawRoomsPage() {
     const off = closureOn(S.closures, r.id, { date: today(), startTime: clock(), endTime: clock() + '~' });
     return itemButton('room', r.id, r.id === MANAGE.room, r.name, `${r.type} · ${r.seats} ที่นั่ง`, r.active === 'ปิด' ? pill('off', 'ปิด') : off ? pill('off', 'ถึง ' + dayShort(off.endDate)) : '', r.name + r.building + r.type);
   }).join('');
-  manageFrame(box, 'rooms', findBox(S.rooms.length, 'ค้นหาชื่อ อาคาร ประเภท') + list + addButton('room', 'เพิ่มห้อง'), '<form class="card editor"></form>');
+  manageFrame(box, 'rooms', findBox(S.rooms.length, 'ค้นหาชื่อ อาคาร ประเภท') + `<div class="mscroll">${list}</div>` + addButton('room', 'เพิ่มสถานที่'), '<form class="card editor"></form>');
   roomForm($('.editor', box), S.rooms.find((r) => r.id === MANAGE.room));
 }
 function roomForm(form, seen) {
@@ -80,20 +90,30 @@ function roomForm(form, seen) {
   let closures = seen ? closuresOf(seen.id) : [];
   const num = (name, label, step, cls, min, must = true) => field(label, input(name, r[name], `type="number" min="${min}" step="${step}" inputmode="decimal" ${must ? 'required' : ''}`), cls, must);
   const others = r.fixtures.filter((f) => !FIXTURES.includes(f));
-  show(form, `<div class="split"><h2>${seen ? esc(r.name) : 'เพิ่มห้อง'}</h2>${switchBox('active', 'เปิดให้จอง', r.active !== 'ปิด')}</div>
-    <div class="halves"><div class="stack">${seen ? `<div class="photos">${Object.keys(SLOTS).map((k) => `<button type="button" class="photo" data-photo="${k}">${photoOf(r.id, k) ? `<img src="${photoOf(r.id, k)}" alt="${SLOTS[k]} กดเพื่อเปลี่ยน">` : `<span>${icon('plus')}<br>${SLOTS[k]}</span>`}</button>`).join('')}</div>` : note('', 'บันทึกห้องก่อน แล้วจึงเพิ่มรูปได้')}
-    <div class="fields">${field('ชื่อห้อง', input('name', r.name, 'maxlength="80" required'), 'f7', true)}${field('ประเภท', select('type', ROOM_TYPES, r.type), 'f5', true)}
-      ${otherField('building', 'อาคาร', known(BUILDINGS, S.rooms.map((x) => x.building)), r.building, 'f6 m6')}${field('ชั้น', select('floor', [['', 'ไม่ระบุ'], ...known(FLOORS, [r.floor])], r.floor), 'f6 m6')}
+  show(form, `<div class="split"><h2>${seen ? esc(r.name) : 'เพิ่มสถานที่'}</h2>${switchBox('active', 'เปิดให้จอง', r.active !== 'ปิด')}</div>
+    <div class="halves"><div class="stack">${seen ? `<div class="photos">${Object.keys(SLOTS).map((k) => `<button type="button" class="photo" data-photo="${k}">${photoOf(r.id, k) ? `<img src="${photoOf(r.id, k)}" alt="${SLOTS[k]} กดเพื่อเปลี่ยน">` : `<span>${icon('plus')}<br>${SLOTS[k]}</span>`}</button>`).join('')}</div>` : note('', 'บันทึกสถานที่ก่อน แล้วจึงเพิ่มรูปได้')}
+    <div class="fields">${field('ชื่อสถานที่', input('name', r.name, 'maxlength="80" required pattern=".*\\S.*"'), 'f7', true)}${field('ประเภท', select('type', ROOM_TYPES, r.type), 'f5', true)}
+      ${otherField('building', 'อาคาร', known(Object.keys(FLOORS), S.rooms.map((x) => x.building)), r.building, 'f6 m6')}<label class="field f6 m6" data-p="floor"><span>ชั้น</span><select name="floor"></select></label>
       ${num('seats', 'ความจุ (ที่นั่ง)', 1, 'f4', 1)}${num('width', 'กว้าง (เมตร)', 0.1, 'f4 m6', 3)}${num('length', 'ยาว (เมตร)', 0.1, 'f4 m6', 3)}
       ${num('stageWidth', 'เวทีกว้าง (เมตร)', 0.1, 'f6 m6', 0, false)}${num('stageDepth', 'เวทีลึก (เมตร)', 0.1, 'f6 m6', 0, false)}
       ${field('เปิดให้จองตั้งแต่', select('openFrom', timesWith(r.openFrom), r.openFrom), 'f6 m6')}${field('ถึงเวลา', select('openTo', timesWith(r.openTo), r.openTo), 'f6 m6')}
       ${field('ส่วนที่ดูแลและตรวจคำขอ', select('section', Object.entries(SECTION), r.section))}</div>
-    <p class="mut">กว้างคือด้านที่ขนานกับเวที ตัวช่วยสร้างผังใช้ขนาดนี้คำนวณ ห้องที่ไม่มีเวทีใส่ 0</p></div>
-    <div class="stack"><div><h3>อุปกรณ์ประจำห้อง</h3><div class="ticks">${FIXTURES.map((f) => `<label class="check"><input type="checkbox" name="fixtures" value="${f}" ${r.fixtures.includes(f) ? 'checked' : ''}><span>${f}</span></label>`).join('')}</div>${field('อื่น ๆ (คั่นด้วยจุลภาค)', input('more', others.join(', '), 'maxlength="300"'))}</div>
+    <p class="mut">กว้างคือด้านที่ขนานกับเวที ตัวช่วยสร้างผังใช้ขนาดนี้คำนวณ สถานที่ที่ไม่มีเวทีใส่ 0</p></div>
+    <div class="stack"><div><h3>อุปกรณ์ประจำสถานที่</h3><div class="ticks">${FIXTURES.map((f) => `<label class="check"><input type="checkbox" name="fixtures" value="${f}" ${r.fixtures.includes(f) ? 'checked' : ''}><span>${f}</span></label>`).join('')}</div>${field('อื่น ๆ (คั่นด้วยจุลภาค)', input('more', others.join(', '), 'maxlength="300"'))}</div>
     <div class="stack"><h3>ช่วงเวลาปิดใช้งาน</h3><div class="stack" data-p="closures"></div><button type="button" class="btn wide" data-add>${icon('plus')}เพิ่มช่วงปิดใช้งาน</button></div></div></div>
-    <button class="btn main big wide">บันทึกข้อมูลห้อง</button>`);
-  const drawClosures = (changed) => show($('[data-p=closures]', form), (closures.map((c, i) => `<div class="off-row"><span><b>${c.startDate === c.endDate ? dayFull(c.startDate) : dayShort(c.startDate) + ' ถึง ' + dayYear(c.endDate)}</b> · ${c.startTime ? span(c) + ' น.' : 'ทั้งวัน'}<br><span class="mut">${esc(c.reason)}${c.roomId === '*' ? ' · ทุกห้อง' : ''}</span></span><button type="button" class="btn icon ghost bad-text" data-drop="${i}" aria-label="ลบช่วงปิด ${esc(c.reason)}">${icon('x')}</button></div>`).join('') || '<p class="mut">ไม่มีช่วงปิด</p>') + (changed ? note('warn', 'ยังไม่มีผลจนกว่าจะกดบันทึกข้อมูลห้อง') : ''));
+    <button class="btn main big wide">บันทึกข้อมูลสถานที่</button>`);
+  const drawClosures = (changed) => show($('[data-p=closures]', form), (closures.map((c, i) => `<div class="off-row"><span><b>${c.startDate === c.endDate ? dayFull(c.startDate) : dayShort(c.startDate) + ' ถึง ' + dayYear(c.endDate)}</b> · ${c.startTime ? span(c) + ' น.' : 'ทั้งวัน'}<br><span class="mut">${esc(c.reason)}${c.roomId === '*' ? ' · ทุกห้อง' : ''}</span></span><button type="button" class="btn icon ghost bad-text" data-drop="${i}" aria-label="ลบช่วงปิด ${esc(c.reason)}">${icon('x')}</button></div>`).join('') || '<p class="mut">ไม่มีช่วงปิด</p>') + (changed ? note('warn', 'ยังไม่มีผลจนกว่าจะกดบันทึกข้อมูลสถานที่') : ''));
   drawClosures();
+  const drawFloors = () => {
+    const { building, floor } = form.elements;
+    // ค่าที่บันทึกไว้เดิมต้องไม่หาย แม้ไม่ตรงกับจำนวนชั้นของอาคาร
+    const list = known(floorsOf(building.value), building.value === r.building ? [r.floor] : []);
+    const now = floor.value || (building.value === r.building ? r.floor : '');
+    show(floor, options([['', building.value ? 'ไม่ระบุ' : 'เลือกอาคารก่อน'], ...(building.value ? list : [])], list.includes(now) ? now : ''));
+    $('[data-p=floor]', form).hidden = !!building.value && !list.length;
+  };
+  drawFloors();
+  form.elements.building.addEventListener('change', drawFloors);
   form.onclick = async (e) => {
     const p = e.target.closest('[data-photo]');
     const d = e.target.closest('[data-drop]');
@@ -110,7 +130,7 @@ function roomForm(form, seen) {
       fixtures: [...data.getAll('fixtures'), ...f.more.split(',').map((x) => x.trim()).filter(Boolean)], section: f.section, active: f.active === 'yes' };
     // ช่วงที่ผ่านไปแล้วไม่ได้แสดงในฟอร์ม แต่ต้องไม่ถูกลบ
     const past = seen ? S.closures.filter((c) => (c.roomId === seen.id || c.roomId === '*') && c.endDate < today()) : [];
-    act(['กำลังตรวจข้อมูล', 'กำลังบันทึกห้อง'], 'บันทึกห้องไม่สำเร็จ', 'บันทึกข้อมูลห้องแล้ว', async () => {
+    act(['กำลังตรวจข้อมูล', 'กำลังบันทึกสถานที่'], 'บันทึกสถานที่ไม่สำเร็จ', 'บันทึกข้อมูลสถานที่แล้ว', async () => {
       const out = await api('staffSaveRoom', { room, seen, closures: [...past, ...closures] });
       MANAGE.room = out.id;
       return { text: out.clashes.length ? 'มีคำขอที่ตรงกับช่วงปิด กรุณาติดต่อผู้ขอหรือย้ายห้อง: ' + out.clashes.join(', ') : '' };
@@ -178,7 +198,7 @@ function drawStockPage(section) {
     const c = counts(i);
     return itemButton('item', i.id, i.id === MANAGE.item, i.name, `พร้อมใช้ ${c.ready} จาก ${c.total} ${i.unit}`, i.active === 'ปิด' ? pill('off', 'ปิด') : i.usable <= i.lowAt && i.lowAt ? pill('wait', 'เหลือน้อย') : c.broken ? pill('no', 'ซ่อม ' + c.broken) : '', i.name + i.store + i.category + S.units.filter((u) => u.itemId === i.id).map((u) => u.code).join());
   }).join('');
-  manageFrame(box, av ? 'gear' : 'stock', findBox(all.length, av ? 'ค้นหาชื่อหรือรหัส' : 'ค้นหาชื่อหรือที่เก็บ') + list + addButton('item', av ? 'เพิ่มอุปกรณ์' : 'เพิ่มรายการ'), `<form class="card editor"></form>
+  manageFrame(box, av ? 'gear' : 'stock', findBox(all.length, av ? 'ค้นหาชื่อหรือรหัส' : 'ค้นหาชื่อหรือที่เก็บ') + `<div class="mscroll">${list}</div>` + addButton('item', av ? 'เพิ่มอุปกรณ์' : 'เพิ่มรายการ'), `<form class="card editor"></form>
     ${bad.length ? `<div class="card"><h2>${av ? 'รายการชำรุดและส่งซ่อม' : 'ส่งซ่อม'}</h2><ul class="list">${bad.map(([a, b, x]) => `<li><span><b>${esc(a)}</b><br><span class="mut">${esc(b)}</span></span>${pill(x === 'ชำรุด' ? 'no' : 'wait', x)}</li>`).join('')}</ul></div>` : ''}`);
   itemForm($('.editor', box), section, all.find((i) => i.id === MANAGE.item));
 }

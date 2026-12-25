@@ -66,9 +66,7 @@ async function board(a, b) {
 
 // ---------- ภาพรวม ----------
 const searchForm = () => {
-  let date = today();
-  if (clock() > '15:00') date = addDays(date, 1);
-  while ([0, 6].includes(weekday(date))) date = addDays(date, 1);
+  const date = nextDay();
   return `<form class="card" id="find"><h2>ค้นหาห้องว่าง</h2><div class="fields">${dateFields('date', date, undefined, ['f2 m4', 'f2 m4', 'f2 m4'])}
     ${field('เวลาเริ่ม', select('startTime', TIMES, '09:00'), 'f2 m6')}${field('เวลาสิ้นสุด', select('endTime', TIMES, '12:00'), 'f2 m6')}${field('จำนวนคน', input('people', '', 'type="number" min="1" max="5000" inputmode="numeric" placeholder="ไม่ระบุ"'), 'f2')}
     ${field('ประเภทห้อง', select('type', [['', 'ทุกประเภท'], ...ROOM_TYPES], ''), 'f8')}<button class="btn main f4">${icon('find')}ค้นหาห้องว่าง</button></div><div id="found" aria-live="polite"></div></form>`;

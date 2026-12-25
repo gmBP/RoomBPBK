@@ -234,8 +234,10 @@ const PATTERN_ART = {
   class: [4, 15, 26].map((y) => `<path d="M4 ${y}h16v3.500h-16zM26 ${y}h16v3.500h-16z"/><path d="M6 ${y + 6}h12M28 ${y + 6}h12" stroke-dasharray="2.500 2"/>`).join(''),
   u: '<path d="M9 4h4v20h20V4h4v24H9z"/><path d="M5 5v20M41 5v20M12 32h22" stroke-dasharray="2.500 2"/>',
   row: [6, 14, 22, 30].map((y) => `<path d="M5 ${y}h14M27 ${y}h14" stroke-dasharray="2.500 2.200" stroke-width="3"/>`).join(''),
+  asis: '<path d="M5 31V9l18-6 18 6v22z"/><path d="M16 18l5 5 9-10"/>',
   none: '<path d="M5 4h36v27H5z"/><path d="M15 4h16v6H15z" fill="currentColor"/>',
 };
+const patternIcon = (k) => `<svg viewBox="0 0 46 35" fill="none" stroke="currentColor" stroke-width="1.600" aria-hidden="true">${PATTERN_ART[k]}</svg>`;
 
 /**
  * หน้าจัดผัง opts = { room (จาก planRoom), people, setup, layout, back(), save({ setup, layout, people }) }
@@ -285,7 +287,7 @@ function plannerPage(box, opts) {
     const u = Plan.unit(R, s);
     const formula = s.pat !== 'u' && s.pat !== 'none';
     return `<h2>1. เลือกรูปแบบห้อง</h2>${field('ผู้เข้าร่วม (คน)', input('n', s.n || '', 'type="number" min="1" max="5000" inputmode="numeric"'), '', true)}
-      <div class="pats">${Object.keys(PATTERNS).map((k) => `<button type="button" data-pat="${k}" class="${s.pat === k ? 'on' : ''} ${k === 'none' ? 'wide' : ''}" aria-pressed="${s.pat === k}"><svg viewBox="0 0 46 35" fill="none" stroke="currentColor" stroke-width="1.600" aria-hidden="true">${PATTERN_ART[k]}</svg>${PATTERNS[k]}${k === 'none' ? ' ไม่ต้องสร้างผัง' : ''}</button>`).join('')}</div>
+      <div class="pats">${Object.keys(PATTERNS).map((k) => `<button type="button" data-pat="${k}" class="${s.pat === k ? 'on' : ''} ${k === 'none' ? 'wide' : ''}" aria-pressed="${s.pat === k}">${patternIcon(k)}${PATTERNS[k]}${k === 'none' ? ' ไม่ต้องสร้างผัง' : ''}</button>`).join('')}</div>
       ${formula ? `<div class="box">${s.z > 1 ? `<b>กำลังปรับโซนที่ ${s.z}</b>` : ''}<div class="fields">
         ${field(u.tables ? 'โต๊ะชุดละ' : 'เก้าอี้ชุดละ', select('m', numbers(1, u.tables ? 6 : 12, 'ตัว'), s.m), 'f6 m6')}${field('แถวละ', select('k', numbers(1, 8, 'ชุด'), s.k), 'f6 m6')}
         ${field('จำนวนแถว', select('w', numbers(1, 25, 'แถว'), s.w), 'f6 m6')}${field('ทางเดินระหว่างชุด', select('g', gaps(1, 6), s.g), 'f6 m6')}</div>

@@ -13,7 +13,7 @@ for (const name of fs.readdirSync(path.join(ROOT, 'docs'), { recursive: true }))
   const from = path.join(ROOT, 'docs', name);
   if (fs.statSync(from).isDirectory() || name === '.nojekyll' || name === 'config.js') continue;
   // หน้าครูใช้ชื่อ teacher.html เพราะ index.html เป็นหน้าเลือกบทบาท และนโยบายความปลอดภัยของหน้าใช้ของที่เก็บหน้าตัวอย่างแทน
-  if (name.endsWith('.html')) write(name === 'index.html' ? 'teacher.html' : name, fs.readFileSync(from, 'utf8').replace(/<meta http-equiv="Content-Security-Policy"[^>]*>\n/, '').replace('src="config.js"', 'src="shim.js"'));
+  if (name.endsWith('.html')) write(name === 'index.html' ? 'teacher.html' : name, fs.readFileSync(from, 'utf8').replace(/<meta http-equiv="Content-Security-Policy"[^>]*>\n/, '').replace('src="config.js"', 'src="shim.js"').replace(/\?v=\d+"/g, '"'));
   else { fs.mkdirSync(path.dirname(path.join(OUT, name)), { recursive: true }); fs.copyFileSync(from, path.join(OUT, name)); }
 }
 for (const f of fs.readdirSync(path.join(__dirname, 'demo'))) write(f, read('tools', 'demo', f));

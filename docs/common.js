@@ -178,6 +178,8 @@ const field = (label, control, cls = '', required = false) => `<label class="fie
 const select = (name, list, now, more = '') => `<select name="${name}" ${more}>${options(list, now)}</select>`;
 const input = (name, value, more = '') => `<input name="${name}" value="${esc(value)}" ${more}>`;
 const TIMES = Array.from({ length: 33 }, (_, i) => String(6 + Math.floor(i / 2)).padStart(2, '0') + (i % 2 ? ':30' : ':00')).map((t) => [t, hm(t) + ' น.']);
+/** วันทำการถัดไปที่ยังจองช่วงเช้าได้ ใช้เป็นค่าเริ่มต้นของฟอร์ม */
+function nextDay() { let d = clock() < '09:00' ? today() : addDays(today(), 1); while ([0, 6].includes(weekday(d))) d = addDays(d, 1); return d; }
 /** รายการเวลา ถ้าค่าเดิมไม่ตรงครึ่งชั่วโมงให้เพิ่มเข้าไปด้วย */
 const timesWith = (t) => (!t || TIMES.some((x) => x[0] === t) ? TIMES : [...TIMES, [t, hm(t) + ' น.']].sort((a, b) => (a[0] < b[0] ? -1 : 1)));
 
