@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>ระบบจองห้อง · เจ้าหน้าที่</title>
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Prompt:wght@600&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="hd"><div class="pic"><img src="img/banner.webp" srcset="img/banner-800.webp 800w, img/banner.webp 1366w" sizes="(max-width: 860px) 100vw, 80vw" alt=""></div>
+  <div class="bar"><a class="brand" href="staff.html"><img src="logo.png" alt="ตราโรงเรียนบางพลีราษฎร์บำรุง"><span><b>ระบบจองห้อง</b><span>เจ้าหน้าที่และผู้บริหาร</span></span></a><nav id="nav" aria-label="เมนูหลัก"></nav><div class="who" id="who"></div></div>
+  <div class="hero"><div><h1 id="heroTitle">ภาพรวมวันนี้</h1><p id="heroText"></p><div class="row" id="heroGo"></div></div></div>
+</header>
+<div class="kpis-band"><div class="kpis" id="kpis"></div></div>
+<main>
+  <section id="login"></section>
+  <section id="home" hidden></section>
+  <section id="calendar" hidden></section>
+  <section id="queue" hidden></section>
+  <section id="detail" hidden></section>
+  <section id="book" hidden></section>
+  <section id="plan" hidden></section>
+  <section id="rooms" hidden></section>
+  <section id="stock" hidden></section>
+  <section id="gear" hidden></section>
+  <section id="settings" hidden></section>
+  <section id="reports" hidden></section>
+</main>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script src="layout.js"></script>
+<script src="request.js"></script>
+<script src="booking.js"></script>
+<script src="staff.js"></script>
+<script src="manage.js"></script>
+<script src="reports.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+@page { size: A4; margin: 0; }
+.paper { background: #DFE9EB; }
+.tools { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 12px 20px; background: #fff; border-bottom: 1px solid var(--line); }
+#msg { max-width: 760px; margin: 20px auto; padding: 0 16px; } #msg:empty { display: none; }
+.sheetbox { overflow-x: auto; }
+main.a4 { width: 794px; max-width: none; min-height: 1122px; margin: 20px auto; padding: 44px 60px 30px 84px; background: #fff; color: #000; font: 400 15.5px/1.7 Sarabun, 'Noto Sans Thai', Tahoma, sans-serif; }
+.a4 h1 { font: 700 25px/1.4 Sarabun, sans-serif; color: #000; text-align: center; }
+.top { display: grid; grid-template-columns: 90px 1fr 90px; align-items: center; } .top img { width: 60px; height: 60px; object-fit: contain; } .top > b { text-align: right; align-self: start; }
+.ln { display: flex; gap: 7px; align-items: baseline; } .ln .w { flex: none; } .u { flex: 1 1 60px; min-width: 0; border-bottom: 1px dotted #000; padding: 0 6px; overflow-wrap: anywhere; } .u.wide { flex-grow: 2; }
+.a4 hr { border: 0; border-top: 1px solid #000; margin: 6px 0; }
+.sg { width: 300px; margin: 8px 0 0 auto; text-align: center; line-height: 1.5; } .sg .s { flex: 1; height: 30px; border-bottom: 1px dotted #000; } .sm { font-size: 13.5px; }
+.opg { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 10px; margin-top: 8px; break-inside: avoid; } .opg .sg { width: auto; margin-top: 0; } .part2 { margin-top: 10px; } .in { margin-left: 1.6em; overflow-wrap: anywhere; } .foot { margin-top: 14px; }
+.box2 { display: inline-block; position: relative; width: 14px; height: 14px; border: 1.5px solid #000; margin: 0 6px -1px 0; } .box2.x::after { content: ''; position: absolute; left: 3px; top: -2px; width: 4px; height: 9px; border: solid #000; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.page2 { break-before: page; padding-top: 44px; } .page2 p { text-align: center; margin-bottom: 10px; } .page2 .plan { max-height: 900px; width: auto; max-width: 100%; margin: auto; }
+@media print { .paper { background: #fff; } main.a4 { margin: 0; min-height: 0; } .sheetbox { overflow: visible; } }
