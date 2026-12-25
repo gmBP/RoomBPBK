@@ -11,24 +11,46 @@ const keyOf = (no) => (store.get(KEYS) || {})[no];
 
 /** คำขอของฉัน โหลดครั้งเดียวแล้วใช้ร่วมกันทุกหน้า */
 async function loadMine(again) {
-  if (!me.email) { me.rows = null; return; }
   if (me.rows && !again) return;
   me.error = '';
-  try { me.rows = await call('getMyRequests', me.email); } catch (e) { me.error = e.message; }
+  const email = me.email; // ถ้าเปลี่ยนผู้ใช้ระหว่างรอ ต้องไม่แสดงคำขอของคนก่อน
+  try { const rows = await call('getMyRequests', email); if (me.email === email) me.rows = rows; } catch (e) { me.error = e.message; }
 }
 function setEmail(email) {
   me.email = email.trim().toLowerCase();
   me.rows = null;
-  if (me.email) store.set(EMAIL, me.email); else store.drop(EMAIL);
+  store.set(EMAIL, me.email);
   drawUser();
 }
+const known = (p) => !!(me.email && p && p.title && p.firstName && p.email.toLowerCase() === me.email);
 function drawUser() {
+  const p = store.get(PROFILE);
+  drawWho(p.firstName + ' ' + p.lastName, p.position || 'ครู', ['<button type="button" data-me>เปลี่ยนผู้ใช้</button>', '<a href="staff.html">สำหรับเจ้าหน้าที่และผู้บริหาร</a>']);
+  $('[data-me]').onclick = () => { me.email = ''; me.rows = null; homeBoard = null; [EMAIL, PROFILE, KEYS].forEach(store.drop); $('#book').innerHTML = $('#plan').innerHTML = ''; ask(); };
+}
+
+/** ยังไม่รู้ว่าใครใช้ ให้ถามอีเมลและชื่อก่อนแสดงหน้าอื่น เหมือนระบบจองรถ ไม่ใช่การยืนยันตัวตน */
+function ask() {
   const p = store.get(PROFILE) || {};
-  const known = me.email && p.email && p.email.toLowerCase() === me.email;
-  drawWho(known ? p.firstName + ' ' + p.lastName : me.email || 'ผู้ใช้งาน', known ? p.position : me.email ? 'ครู' : 'เมนู', [
-    me.email ? '<button type="button" data-me="switch">เปลี่ยนผู้ใช้ในเครื่องนี้</button>' : '', '<a href="staff.html">สำหรับเจ้าหน้าที่และผู้บริหาร</a>']);
-  const b = $('[data-me]');
-  if (b) b.onclick = () => { setEmail(''); store.drop(PROFILE); store.drop(KEYS); go('home'); };
+  show('#nav', '');
+  show('#who', '');
+  showPage('enter');
+  show('#enter', `<form class="card login"><img src="logo.png" alt=""><h1>ยินดีต้อนรับ</h1><p>กรอกอีเมลโรงเรียนและชื่อเพื่อเข้าใช้งาน ครั้งต่อไประบบจะจำไว้ในเครื่องนี้</p>
+    ${field('อีเมลโรงเรียน', emailInput(p.email || me.email), '', true)}${pickField('title', 'คำนำหน้า', p.title, '')}${field('ชื่อ', input('firstName', p.firstName, 'maxlength="40" autocomplete="given-name" required'), '', true)}${field('นามสกุล', input('lastName', p.lastName, 'maxlength="40" autocomplete="family-name" required'), '', true)}
+    <button class="btn main big">เข้าใช้งาน</button><p class="mut">ถ้าใช้เครื่องร่วมกับผู้อื่น ให้กด "เปลี่ยนผู้ใช้" ที่เมนูมุมขวาบนเมื่อใช้เสร็จ</p></form>`);
+  $('#enter form').onsubmit = (e) => {
+    e.preventDefault();
+    const f = readPicks(Object.fromEntries(new FormData(e.target)));
+    const email = f.email.trim().toLowerCase();
+    store.set(PROFILE, { ...((p.email || '').toLowerCase() === email && p), email, title: f.title, firstName: f.firstName.trim(), lastName: f.lastName.trim() });
+    setEmail(email);
+    enter();
+  };
+}
+function enter() {
+  drawNav(NAV, go);
+  drawUser();
+  go('home');
 }
 
 /** ตารางที่ทุกคนเห็น รวมคำขอของฉันเข้าไป ทำให้กดเปิดได้ และเห็นรายการที่ไม่อนุมัติเป็นสีแดง */
@@ -69,8 +91,8 @@ async function drawHome() {
     + kpi(waiting.length, 'คำขอรออนุมัติ', 'ของฉัน', 'clock') + kpi(approved.length, 'อนุมัติแล้ว', usingToday ? 'ใช้วันนี้ ' + usingToday + ' รายการ' : 'ยังไม่ถึงวันใช้', 'ok'));
   show('#news', b.announcement ? note('warn', '<b>ประกาศ:</b> ' + esc(b.announcement)) : '');
   show('#today', `<div class="split"><div><h2>สถานะห้องวันนี้</h2><p class="mut">${dayLong(today())}</p></div><span class="nowmark">ตอนนี้ ${hm(clock())} น.</span></div>${lanesHtml(b, today(), { now: true })}<div class="split">${LEGEND}<button type="button" class="btn ghost" data-go="calendar">${icon('cal')}ดูทั้งสัปดาห์</button></div>`);
-  show('#pending', `<div class="split"><h2>รายการรอดำเนินการ</h2>${waiting.length ? pill('wait', waiting.length + ' รายการ') : ''}</div>${me.error ? note('no', esc(me.error)) : !me.email ? '<p class="mut">ใส่อีเมลโรงเรียนเพื่อดูสถานะคำขอของคุณ</p>' : waiting.slice(0, 3).map((r) => requestCard(r)).join('') || empty('ไม่มีคำขอที่รออยู่')}
-    <button type="button" class="btn wide" data-go="mine">${icon('list')}${me.email ? 'ดูคำขอทั้งหมด' : 'ดูคำขอของฉัน'}</button>`);
+  show('#pending', `<div class="split"><h2>รายการรอดำเนินการ</h2>${waiting.length ? pill('wait', waiting.length + ' รายการ') : ''}</div>${me.error ? note('no', esc(me.error)) : waiting.slice(0, 3).map((r) => requestCard(r)).join('') || empty('ไม่มีคำขอที่รออยู่')}
+    <button type="button" class="btn wide" data-go="mine">${icon('list')}ดูคำขอทั้งหมด</button>`);
 }
 async function find(e) {
   e.preventDefault();
@@ -109,11 +131,6 @@ const FILTERS = [['', 'ทั้งหมด', () => true], ['wait', 'รออ�
 let filter = '';
 async function drawMine() {
   const box = $('#mine');
-  if (!me.email) {
-    show(box, `<form class="card login"><h1>คำขอของฉัน</h1><p>ใส่อีเมลโรงเรียนที่ใช้ตอนจอง ระบบจะจำไว้ในเครื่องนี้</p>${field('อีเมลโรงเรียน', input('email', '', 'type="email" autocomplete="email" placeholder="name@bp-school.ac.th" required'))}<button class="btn main big">ดูคำขอของฉัน</button></form>`);
-    $('form', box).onsubmit = (e) => { e.preventDefault(); setEmail(e.target.elements.email.value); drawMine(); };
-    return;
-  }
   if (!me.rows) show(box, '<h1>คำขอของฉัน</h1><p class="loading" role="status">กำลังโหลดคำขอ</p>');
   await loadMine(true);
   const rows = me.rows || [];
@@ -181,6 +198,4 @@ document.addEventListener('click', (e) => {
   if (b.dataset.go) go(b.dataset.go);
   else open(b.dataset.open, $('main > section:not([hidden])').id);
 });
-drawNav(NAV, go);
-drawUser();
-go('home');
+if (known(store.get(PROFILE))) enter(); else ask();
