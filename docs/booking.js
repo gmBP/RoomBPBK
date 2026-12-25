@@ -37,8 +37,11 @@ function readPicks(f) { Object.keys(f).forEach((k) => { if (f[k] === OTHER) f[k]
  */
 function bookingForm(box, host, preset = {}) {
   const profile = (!host.proxy && store.get(PROFILE)) || {};
-  let date = preset.date && preset.date >= today() ? preset.date : today();
-  if (!preset.date) { if (clock() > '15:00') date = addDays(date, 1); while ([0, 6].includes(weekday(date))) date = addDays(date, 1); }
+  const date = preset.date && preset.date >= today() ? preset.date : nextDay();
+  // จองของวันนี้หลัง 9 โมง ให้เริ่มที่เวลาถัดไป ไม่ใช่เวลาที่ผ่านไปแล้ว
+  const later = date === today() && clock() >= '09:00' ? TIMES.findIndex((x) => x[0] > clock()) : -1;
+  const from = preset.startTime || (later < 0 ? '09:00' : TIMES[later][0]);
+  const to = preset.endTime || (later < 0 ? '12:00' : TIMES[Math.min(later + 2, TIMES.length - 1)][0]);
   const s = { board: null, day: '', roomId: preset.roomId || '', layout: null, files: [], screenFile: null, qty: {}, auto: {} };
   const photos = {};
 
@@ -48,14 +51,15 @@ function bookingForm(box, host, preset = {}) {
       ${pickField('position', 'ตำแหน่ง', profile.position, 'f5')}${pickField('department', 'สังกัด', profile.department, 'f7')}
       ${field('อีเมลโรงเรียน', emailInput(profile.email), 'f7', true)}${field('เบอร์ติดต่อ', input('phone', profile.phone, 'type="tel" maxlength="30" autocomplete="tel" required'), 'f5', true)}</div></fieldset>
     <fieldset class="card"><h2>2. วัน เวลา และจำนวนคน</h2><div class="fields">${dateFields('date', date, ['วันที่ใช้ห้อง', 'เดือน', 'ปี พ.ศ.'], ['f4 m4', 'f4 m4', 'f4 m4'])}
-      ${field('เวลาเริ่ม', select('startTime', timesWith(preset.startTime), preset.startTime || '09:00'), 'f4 m6', true)}${field('เวลาสิ้นสุด', select('endTime', timesWith(preset.endTime), preset.endTime || '12:00'), 'f4 m6', true)}
+      ${field('เวลาเริ่ม', select('startTime', timesWith(from), from), 'f4 m6', true)}${field('เวลาสิ้นสุด', select('endTime', timesWith(to), to), 'f4 m6', true)}
       ${field('จำนวนผู้เข้าร่วม (คน)', input('people', preset.people || '', 'type="number" min="1" max="5000" inputmode="numeric" required'), 'f4', true)}</div></fieldset>
     <fieldset class="card"><div class="split"><h2>3. เลือกห้อง</h2><div>${select('type', [['', 'ทุกประเภทห้อง'], ...ROOM_TYPES], '', 'aria-label="ประเภทห้อง"')}</div></div><div data-p="rooms"></div></fieldset>
-    <fieldset class="card"><h2>4. วัตถุประสงค์</h2><div class="fields">${pickField('kind', 'ประเภทกิจกรรม', '', 'f6')}${field('รูปแบบจัดห้อง', select('setup', [SETUP_AS_IS, ...Object.values(PATTERNS)], SETUP_AS_IS), 'f6')}</div><div data-p="plan"></div><div class="fields">
+    <fieldset class="card"><h2>4. รูปแบบและผังห้อง</h2><div class="pats six" role="radiogroup" aria-label="รูปแบบจัดห้อง">${[['asis', SETUP_AS_IS], ...Object.entries(PATTERNS)].map(([k, v]) => `<label><input class="vh" type="radio" name="setup" value="${v}" ${k === 'asis' ? 'checked' : ''}>${patternIcon(k)}<span>${v}</span></label>`).join('')}</div><div data-p="plan"></div></fieldset>
+    <fieldset class="card"><h2>5. วัตถุประสงค์</h2><div class="fields">${pickField('kind', 'ประเภทกิจกรรม', '', '')}
       ${field('ชื่อกิจกรรม', input('title2', '', 'maxlength="150" required'), '', true)}${field('รายละเอียดเพิ่มเติม', '<textarea name="detail" maxlength="1000"></textarea>')}</div><p class="mut">ชื่อกิจกรรมจะแสดงในตารางห้องที่ทุกคนเห็น</p></fieldset>
-    <fieldset class="card"><h2>5. อุปกรณ์และงานที่ต้องเตรียม</h2><div class="stack" data-p="items"></div></fieldset>
-    <fieldset class="card"><div class="row"><h2>6. ภาพขึ้นจอ (ถ้ามี)</h2>${tag('av', 'โสตฯ ดูแล')}</div><div class="fields">${field('แสดงภาพที่', select('screen', [['', 'ไม่ใช้'], 'จอ LED', 'ฉายด้วยโปรเจกเตอร์'], ''), 'f6')}<label class="field f6" data-p="screenAt" hidden><span>เริ่มขึ้นภาพ</span>${select('screenAt', SCREEN_AT, SCREEN_AT[0])}</label></div><div class="stack" data-p="screen" hidden></div></fieldset>
-    <fieldset class="card"><h2>7. แนบไฟล์อื่น</h2><div class="stack" data-p="files"></div></fieldset></div>
+    <fieldset class="card"><h2>6. อุปกรณ์และงานที่ต้องเตรียม</h2><div class="stack" data-p="items"></div></fieldset>
+    <fieldset class="card"><div class="row"><h2>7. ภาพขึ้นจอ (ถ้ามี)</h2>${tag('av', 'โสตฯ ดูแล')}</div><div class="fields">${field('แสดงภาพที่', select('screen', [['', 'ไม่ใช้'], 'จอ LED', 'ฉายด้วยโปรเจกเตอร์'], ''), 'f6')}<label class="field f6" data-p="screenAt" hidden><span>เริ่มขึ้นภาพ</span>${select('screenAt', SCREEN_AT, SCREEN_AT[0])}</label></div><div class="stack" data-p="screen" hidden></div></fieldset>
+    <fieldset class="card"><h2>8. แนบไฟล์อื่น</h2><div class="stack" data-p="files"></div></fieldset></div>
     <aside class="card sum"><h2>สรุปคำขอ</h2><div data-p="sum"></div></aside></form>`);
   const form = $('form', box);
   const part = (name) => $(`[data-p=${name}]`, box);
@@ -94,8 +98,10 @@ function bookingForm(box, host, preset = {}) {
 
   function drawPlan() {
     const setup = el.setup.value;
-    if (setup === SETUP_AS_IS || setup === PATTERNS.none) { show(part('plan'), setup === PATTERNS.none ? note('', 'ห้องโล่ง ไม่ต้องสร้างผัง เจ้าหน้าที่จะเก็บโต๊ะและเก้าอี้ออกให้') : ''); return; }
-    show(part('plan'), `<div class="box"><div class="split"><div class="row">${icon('grid')}<div><b>ผังห้อง</b><br><span class="mut">${s.layout ? s.layout.seats + ' ที่นั่ง · ' + planNeeds(s.layout) : !s.roomId || !people() ? 'เลือกห้องและใส่จำนวนคนก่อน จึงจัดผังได้' : 'ยังไม่ได้จัดผัง ให้เจ้าหน้าที่จัดตามรูปแบบที่เลือก หรือจัดเองได้'}</span></div></div><button type="button" class="btn" data-do="plan" ${s.roomId && people() ? '' : 'disabled'}>${icon('edit')}${s.layout ? 'แก้ผัง' : 'สร้างผัง'}</button></div></div>`);
+    if (setup === PATTERNS.none) { show(part('plan'), note('', 'ห้องโล่ง ไม่ต้องสร้างผัง เจ้าหน้าที่จะเก็บโต๊ะและเก้าอี้ออกให้')); return; }
+    const l = s.layout;
+    show(part('plan'), `<div class="box planbox2"><div class="split"><div class="grow"><h3>${l ? 'ผังที่จัดไว้' : 'ตัวช่วยสร้างผังห้อง'}</h3><p class="mut">${l ? l.seats + ' ที่นั่ง · ' + planNeeds(l) : 'ลากวางโต๊ะและเก้าอี้ตามขนาดห้องจริง ระบบคำนวณจำนวนให้ ถ้าไม่สร้าง เจ้าหน้าที่จะจัดตามรูปแบบที่เลือก'}</p></div><button type="button" class="btn ${l ? '' : 'main'}" data-do="plan">${icon(l ? 'edit' : 'grid')}${l ? 'แก้ผัง' : 'สร้างผังห้อง'}</button></div>${l ? `<div class="miniplan">${planSvg(l)}</div>` : ''}</div>`);
+    if (s.roomId && people() && part('planask')) part('planask').remove();
   }
   function drawItems() {
     if (!s.board) return;
@@ -158,25 +164,38 @@ function bookingForm(box, host, preset = {}) {
     if (good.length < files.length) part('files').prepend(show(document.createElement('div'), note('no', 'บางไฟล์แนบไม่ได้ ใช้ได้เฉพาะ PDF, JPG, PNG ไม่เกิน 10 MB')));
     drawSum();
   }
+  const openPlanner = () => host.plan({
+    room: planRoom(room(), s.board.items, freeItems(s.board, slot())), people: people(), setup: el.setup.value, layout: s.layout, back: host.back,
+    save: ({ setup, layout, people: n }) => {
+      dropAuto();
+      el.people.value = n;
+      el.setup.value = setup;
+      s.layout = layout;
+      if (layout) {
+        const stage = layout.items.some((i) => i[0] === 'st' || i[0] === 'pd') ? 1 : 0;
+        const need = { table: layout.tables, round: layout.rounds, chair: layout.seats, stage };
+        s.board.items.forEach((i) => { if (need[i.role]) s.qty[i.id] = s.auto[i.id] = need[i.role]; });
+      }
+      refresh();
+      host.back();
+    },
+  });
   const acts = {
     reload: loadDay, chooseScreen: () => choose('image/jpeg,image/png', false, setScreen), dropScreen: () => { s.screenFile = null; drawScreen(); drawSum(); },
     chooseFiles: () => choose('application/pdf,image/jpeg,image/png', true, addFiles),
-    plan: () => host.plan({
-      room: planRoom(room(), s.board.items, freeItems(s.board, slot())), people: people(), setup: el.setup.value, layout: s.layout, back: host.back,
-      save: ({ setup, layout, people: n }) => {
-        dropAuto();
-        el.people.value = n;
-        el.setup.value = setup;
-        s.layout = layout;
-        if (layout) {
-          const stage = layout.items.some((i) => i[0] === 'st' || i[0] === 'pd') ? 1 : 0;
-          const need = { table: layout.tables, round: layout.rounds, chair: layout.seats, stage };
-          s.board.items.forEach((i) => { if (need[i.role]) s.qty[i.id] = s.auto[i.id] = need[i.role]; });
-        }
-        refresh();
-        host.back();
-      },
-    }),
+    plan: () => {
+      const missing = [!s.roomId && 'เลือกห้อง (ข้อ 3)', !people() && 'ใส่จำนวนผู้เข้าร่วม (ข้อ 2)'].filter(Boolean);
+      if (!missing.length) { openPlanner(); return; }
+      const target = people() ? $('[name=roomId]:enabled', form) || el.type : el.people;
+      if (part('planask')) part('planask').remove();
+      const ask = document.createElement('div');
+      ask.dataset.p = 'planask';
+      ask.setAttribute('role', 'alert');
+      show(ask, note('warn', 'ก่อนสร้างผังห้อง กรุณา' + missing.join(' และ') + ' ระบบจะใช้ขนาดห้องจริงคำนวณ'));
+      $('h2', target.closest('fieldset')).after(ask);
+      target.focus({ preventScroll: true });
+      target.closest('fieldset').scrollIntoView({ block: 'start' });
+    },
   };
   form.addEventListener('click', (e) => {
     const b = e.target.closest('button');

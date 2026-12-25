@@ -9,7 +9,7 @@ const STORES = ['ห้องเก็บของ อาคาร 1', 'ห้�
 const CATEGORY = { building: ['โต๊ะ', 'เก้าอี้', 'อื่น ๆ'], av: ['ภาพ', 'เสียง', 'คอมพิวเตอร์', 'ถ่ายภาพ'] };
 const UNIT_STATES = ['พร้อมใช้', 'ยืมออก', 'ส่งซ่อม', 'ชำรุด'];
 const SLOTS = { main: 'รูปหลัก', back: 'รูปมุมหลัง', stage: 'รูปเวที' };
-const MANAGE = { text: '', room: null, item: null, part: 'news', open: false }; // open = มือถือกำลังดูรายละเอียด
+const MANAGE = { text: '', room: null, item: null, part: 'news', open: false, shut: false }; // open = มือถือกำลังดูรายละเอียด, shut = ยุบรายการของหัวข้อที่เลือก
 const known = (list, more) => [...new Set([...list, ...more.filter(Boolean)])];
 const switchBox = (name, label, on) => `<label class="switch"><span>${label}</span><input type="checkbox" role="switch" name="${name}" value="yes" ${on ? 'checked' : ''}></label>`;
 
@@ -23,17 +23,25 @@ function manageSections() {
   return [...stock, gear, ['news', 'settings', 'info', 'ประกาศหน้าแรก', S.announcement ? 'กำลังแสดงประกาศ' : 'ไม่มีประกาศ'],
     ['steps', 'settings', 'ok', 'ลำดับการอนุมัติ', S.approvers.filter((x) => x.active !== 'ปิด').length + 2 + ' ขั้น'], ['people', 'settings', 'users', 'เจ้าหน้าที่และผู้บริหาร', S.staff.length + ' คน']];
 }
-/** หัวข้อหลักเป็นการ์ดทางซ้าย การ์ดที่เลือกขยายเป็นรายการ ส่วนรายละเอียดอยู่ทางขวา มือถือแสดงทีละฝั่ง */
+/** หัวข้อหลักเป็นการ์ดทางซ้าย การ์ดที่เลือกขยายเป็นรายการและกดซ้ำเพื่อยุบ ส่วนรายละเอียดอยู่ทางขวา มือถือแสดงทีละฝั่ง */
 function manageFrame(box, key, list, body) {
-  show(box, `<h1>${isAv() ? 'อุปกรณ์โสตฯ' : 'ข้อมูลหลัก'}</h1><div class="master ${MANAGE.open ? 'open' : ''}"><nav class="mlist" aria-label="หัวข้อข้อมูล">${manageSections().map(([k, , i, title, sum]) => `<div class="mcard ${k === key ? 'on' : ''}"><button type="button" class="mhead" data-section="${k}" ${k === key ? 'aria-current="true"' : ''}>${icon(i)}<span><b>${title}</b><small>${sum}</small></span>${icon(k === key && list ? 'down' : 'right')}</button>${k === key && list ? `<div class="mitems">${list}</div>` : ''}</div>`).join('')}</nav>
+  show(box, `<h1>${isAv() ? 'อุปกรณ์โสตฯ' : 'ข้อมูลหลัก'}</h1><div class="master ${MANAGE.open ? 'open' : ''}"><nav class="mlist" aria-label="หัวข้อข้อมูล">${manageSections().map(([k, , i, title, sum]) => `<div class="mcard ${k === key ? 'on' : ''} ${k === key && list && !MANAGE.shut ? 'wide' : ''}"><button type="button" class="mhead" data-section="${k}" ${k === key ? 'aria-current="true"' : ''} ${k === key && list ? `aria-expanded="${!MANAGE.shut}"` : ''}>${icon(i)}<span><b>${title}</b><small>${sum}</small></span>${icon(k === key && list ? 'down' : 'right')}</button>${k === key && list ? `<div class="mitems" ${MANAGE.shut ? 'hidden' : ''}>${list}</div>` : ''}</div>`).join('')}</nav>
     <div class="mbody stack"><button type="button" class="btn ghost back mback" data-back>${icon('left')}กลับไปรายการ</button>${body}</div></div>`);
   const filter = () => { const q = MANAGE.text.toLowerCase(); $$('.mitem[data-find]', box).forEach((b) => { b.hidden = !b.dataset.find.includes(q); }); };
   filter();
+  const picked = $('.mitem.on', box);
+  if (picked) { const l = picked.parentNode; l.scrollTop = picked.offsetTop - l.offsetTop - 60; }
   box.oninput = (e) => { if (e.target.name === 'find') { MANAGE.text = e.target.value; filter(); } };
   box.onclick = (e) => {
     const b = e.target.closest('[data-section],[data-room],[data-item],[data-back]');
     if (!b) return;
-    if (b.dataset.section) {
+    if (b.dataset.section === key && list) { // ยุบหรือขยายโดยไม่วาดใหม่ ข้อมูลที่กรอกค้างทางขวาไม่หาย
+      MANAGE.shut = !MANAGE.shut;
+      $('.mitems', box).hidden = MANAGE.shut;
+      b.parentNode.classList.toggle('wide', !MANAGE.shut);
+      b.setAttribute('aria-expanded', String(!MANAGE.shut));
+    } else if (b.dataset.section) {
+      MANAGE.shut = false;
       const [k, page] = manageSections().find((x) => x[0] === b.dataset.section);
       if (page === 'settings') MANAGE.part = k;
       MANAGE.text = '';
@@ -72,7 +80,7 @@ function drawRoomsPage() {
     const off = closureOn(S.closures, r.id, { date: today(), startTime: clock(), endTime: clock() + '~' });
     return itemButton('room', r.id, r.id === MANAGE.room, r.name, `${r.type} · ${r.seats} ที่นั่ง`, r.active === 'ปิด' ? pill('off', 'ปิด') : off ? pill('off', 'ถึง ' + dayShort(off.endDate)) : '', r.name + r.building + r.type);
   }).join('');
-  manageFrame(box, 'rooms', findBox(S.rooms.length, 'ค้นหาชื่อ อาคาร ประเภท') + list + addButton('room', 'เพิ่มห้อง'), '<form class="card editor"></form>');
+  manageFrame(box, 'rooms', findBox(S.rooms.length, 'ค้นหาชื่อ อาคาร ประเภท') + `<div class="mscroll">${list}</div>` + addButton('room', 'เพิ่มห้อง'), '<form class="card editor"></form>');
   roomForm($('.editor', box), S.rooms.find((r) => r.id === MANAGE.room));
 }
 function roomForm(form, seen) {
@@ -178,7 +186,7 @@ function drawStockPage(section) {
     const c = counts(i);
     return itemButton('item', i.id, i.id === MANAGE.item, i.name, `พร้อมใช้ ${c.ready} จาก ${c.total} ${i.unit}`, i.active === 'ปิด' ? pill('off', 'ปิด') : i.usable <= i.lowAt && i.lowAt ? pill('wait', 'เหลือน้อย') : c.broken ? pill('no', 'ซ่อม ' + c.broken) : '', i.name + i.store + i.category + S.units.filter((u) => u.itemId === i.id).map((u) => u.code).join());
   }).join('');
-  manageFrame(box, av ? 'gear' : 'stock', findBox(all.length, av ? 'ค้นหาชื่อหรือรหัส' : 'ค้นหาชื่อหรือที่เก็บ') + list + addButton('item', av ? 'เพิ่มอุปกรณ์' : 'เพิ่มรายการ'), `<form class="card editor"></form>
+  manageFrame(box, av ? 'gear' : 'stock', findBox(all.length, av ? 'ค้นหาชื่อหรือรหัส' : 'ค้นหาชื่อหรือที่เก็บ') + `<div class="mscroll">${list}</div>` + addButton('item', av ? 'เพิ่มอุปกรณ์' : 'เพิ่มรายการ'), `<form class="card editor"></form>
     ${bad.length ? `<div class="card"><h2>${av ? 'รายการชำรุดและส่งซ่อม' : 'ส่งซ่อม'}</h2><ul class="list">${bad.map(([a, b, x]) => `<li><span><b>${esc(a)}</b><br><span class="mut">${esc(b)}</span></span>${pill(x === 'ชำรุด' ? 'no' : 'wait', x)}</li>`).join('')}</ul></div>` : ''}`);
   itemForm($('.editor', box), section, all.find((i) => i.id === MANAGE.item));
 }
