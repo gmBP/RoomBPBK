@@ -35,7 +35,7 @@ const TABLE = {
     ['people', 'ผู้เข้าร่วม', 'num'], ['setup', 'รูปแบบจัดห้อง'], ['layout', 'ผังห้อง', 'json'],
     ['items', 'อุปกรณ์', 'json'], // [{ id, name, unit, section, qty, given }] given = จำนวนที่เจ้าหน้าที่จัดให้
     ['screen', 'ภาพขึ้นจอ'], ['screenAt', 'เริ่มขึ้นภาพ'], ['screenFile', 'ไฟล์ภาพขึ้นจอ', 'json'], ['files', 'ไฟล์แนบ', 'json'],
-    ['sections', 'ผลตรวจของเจ้าหน้าที่', 'json'], // { building: { state, at, by, proxy, note, owner, ready }, av: {...} }
+    ['sections', 'ผลตรวจของเจ้าหน้าที่', 'json'], // { building: { state, person, at, by, proxy, note, owner, ready }, av: {...} }
     ['steps', 'ผลอนุมัติ', 'json'], // [{ id, name, short, person, state, at, by, note }]
     ['reason', 'เหตุผลที่ไม่อนุมัติหรือยกเลิก'],
   ]],
@@ -66,6 +66,8 @@ const RECORDERS = ['อาคารสถานที่และสิทธิ
 const DEFAULT_SETTINGS = {
   announcement: '', // ข้อความประกาศหน้าแรก
   recorders: RECORDERS[0], // ใครบันทึกผลแทนผู้อนุมัติได้
+  checkerBuilding: '', // ชื่อเจ้าหน้าที่ผู้รับผิดชอบขั้นที่ 2 ของแต่ละส่วน
+  checkerAv: '',
 };
 
 /** รันครั้งเดียวจากหน้าแก้ไข Apps Script: สร้างแท็บฐานข้อมูล ข้อมูลตั้งต้น โฟลเดอร์ไฟล์แนบ และรหัสลับ รันซ้ำได้ ข้อมูลเดิมไม่หาย */

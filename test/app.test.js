@@ -289,6 +289,22 @@ test('ไฟล์และเอกสารเปิดได้เฉพา�
   assert.deepEqual(app.run('getDocument', sent.no, sent.key).steps.map((s) => [s.person, s.state]), [['ผู้อนุมัติ 1', 'wait'], ['ผู้อนุมัติ 2', 'wait'], ['ผู้อนุมัติ 3', 'wait']], 'ขั้นที่รอมีชื่อผู้อนุมัติไว้พิมพ์');
 });
 
+test('ขั้นที่ 2 มีชื่อเจ้าหน้าที่ของแต่ละส่วน และจำชื่อไว้เมื่อบันทึกผล', () => {
+  const app = school();
+  const { no, key } = send(app, { screen: 'จอ LED', screenAt: 'ก่อนเริ่มงาน 30 นาที' });
+  const people = () => Object.values(app.run('getDocument', no, key).sections).map((x) => x.person);
+  const { approvers, recorders, checkers } = app.run('staffLoad', app.full);
+  assert.deepEqual(people(), [checkers.first.building, checkers.first.av], 'ไม่ได้ตั้งชื่อ ใช้คนแรกของส่วน');
+  const save = (x) => app.run('staffSaveSettings', app.full, { announcement: '', recorders, approvers, ...x });
+  save({ checkers: { building: 'เจ้าหน้าที่ ก', av: 'เจ้าหน้าที่ ข' } });
+  save({});
+  assert.deepEqual(people(), ['เจ้าหน้าที่ ก', 'เจ้าหน้าที่ ข'], 'หน้าเว็บรุ่นเก่าบันทึกแล้วชื่อไม่หาย');
+  assert.equal(app.run('getMyRequests', ME)[0].sections.av.person, 'เจ้าหน้าที่ ข');
+  app.check(app.building, no, { building: { ok: true } });
+  save({ checkers: { building: 'คนใหม่', av: 'คนใหม่' } });
+  assert.deepEqual(people(), ['เจ้าหน้าที่ ก', 'คนใหม่']);
+});
+
 test('ผู้บริหารดูได้อย่างเดียว ไม่ได้รหัสเอกสารหรือรายชื่อเจ้าหน้าที่', () => {
   const app = school();
   const { no } = send(app);

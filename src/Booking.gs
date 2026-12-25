@@ -191,9 +191,30 @@ function getPhotos_() { return read_('photos').map(clean_); }
 // ผลของแต่ละขั้นที่ผู้ขอเห็น ไม่มีอีเมลเจ้าหน้าที่
 const REQUESTER_FIELDS = ['no', 'createdAt', 'status', 'title', 'kind', 'detail', 'roomId', 'roomName', 'date', 'startTime', 'endTime', 'people', 'setup',
   'layout', 'items', 'screen', 'screenAt', 'sections', 'steps', 'reason'];
-function forRequester_(r) {
+
+/** ชื่อเจ้าหน้าที่ผู้รับผิดชอบขั้นที่ 2 { building, av } ถ้าไม่ได้ตั้งไว้ใช้คนแรกในรายชื่อเจ้าหน้าที่ของส่วนนั้น */
+function checkers_() {
+  const settings = settings_();
+  const staff = read_('staff');
+  return { building: settings.checkerBuilding, av: settings.checkerAv, first: Object.keys(SECTION).reduce((o, k) => {
+    o[k] = (staff.find((x) => x.role === SECTION[k]) || {}).name || '';
+    return o;
+  }, {}) };
+}
+/** คืนฟังก์ชันที่ใส่ชื่อผู้รับผิดชอบให้ขั้นที่ยังรอ ขั้นที่บันทึกผลแล้วใช้ชื่อที่จำไว้ตอนนั้น */
+function namePending_() {
+  const names = checkers_();
+  const approvers = read_('approvers');
+  const wait = (x, person) => (x.state === 'wait' ? Object.assign({}, x, { person: person || '' }) : x);
+  return (r) => ({
+    sections: Object.keys(r.sections || {}).reduce((o, k) => { o[k] = wait(r.sections[k], names[k] || names.first[k]); return o; }, {}),
+    steps: (r.steps || []).map((s) => wait(s, (approvers.find((x) => x.id === s.id) || {}).person)),
+  });
+}
+function forRequester_(r, named) {
   const o = {};
   REQUESTER_FIELDS.forEach((k) => { o[k] = r[k]; });
+  Object.assign(o, named(r));
   o.files = (r.files || []).map((f) => f.name);
   o.screenFile = r.screenFile ? r.screenFile.name : '';
   return o;
@@ -202,7 +223,8 @@ function forRequester_(r) {
 /** อีเมลที่พิมพ์ไม่ใช่การยืนยันตัวตน จึงส่งกลับเฉพาะข้อมูลที่จำเป็น ไม่มีเบอร์โทร และเปิดไฟล์แนบไม่ได้ */
 function getMyRequests_(email) {
   const mine = checkEmail_(email);
-  return read_('requests').filter((r) => r.email.toLowerCase() === mine).reverse().map(forRequester_);
+  const named = namePending_();
+  return read_('requests').filter((r) => r.email.toLowerCase() === mine).reverse().map((r) => forRequester_(r, named));
 }
 
 function docKey_(r) { return sign_('doc|' + r.no).replace(/=+$/, ''); }
@@ -215,9 +237,6 @@ function requestByKey_(no, key) {
 function getDocument_(no, key) {
   const r = requestByKey_(no, key);
   const room = read_('rooms').find((x) => x.id === r.roomId) || {};
-  // ขั้นที่ยังไม่บันทึกผล ใช้ชื่อผู้อนุมัติที่ตั้งไว้ตอนนี้ เอกสารที่พิมพ์ไปเสนอจะได้มีชื่อครบ
-  const approvers = read_('approvers');
-  const steps = r.steps.map((s) => Object.assign({ person: (approvers.find((x) => x.id === s.id) || {}).person || '' }, s));
-  return Object.assign(forRequester_(r), { steps: steps, name: r.name, position: r.position, department: r.department, phone: r.phone,
+  return Object.assign(forRequester_(r, namePending_()), { name: r.name, position: r.position, department: r.department, phone: r.phone,
     place: [room.building, room.floor].filter(Boolean).join(' '), approved: r.status === STATUS.APPROVED });
 }

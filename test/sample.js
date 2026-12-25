@@ -76,7 +76,8 @@ function seedSample(app, ownerToken) {
   const item = data.items.find((i) => i.id === 'V01');
   run('staffSaveItem', ownerToken, { item, seen: item, units: data.units.filter((u) => u.itemId === 'V01').map((u, i) => (i === 4 ? { ...u, state: 'ส่งซ่อม', note: 'ภาพเป็นเส้น' } : u)) });
   const { recorders, approvers } = load();
-  run('staffSaveSettings', ownerToken, { announcement: 'ห้องคอมพิวเตอร์ 1 ปิดปรับปรุง ช่วงนี้ใช้ห้องโสตทัศนศึกษาแทนได้', recorders, approvers });
+  run('staffSaveSettings', ownerToken, { announcement: 'ห้องคอมพิวเตอร์ 1 ปิดปรับปรุง ช่วงนี้ใช้ห้องโสตทัศนศึกษาแทนได้', recorders, checkers: { building: 'นางสาวสุดา ตัวอย่าง', av: 'นายวิทยา ตัวอย่าง' },
+    approvers: approvers.map((x, i) => ({ ...x, person: ['นายสมศักดิ์ ตัวอย่าง', 'นางสาวสมหญิง ตัวอย่าง', 'นายสมชาย ตัวอย่าง'][i] || '' })) });
   app.now = null;
 }
 

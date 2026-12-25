@@ -248,11 +248,11 @@ function drawSettings() {
   manageFrame(box, part, '', '<form class="card editor"></form>');
   const form = $('.editor', box);
   // ประกาศกับลำดับการอนุมัติบันทึกด้วยคำสั่งเดียวกัน ส่วนที่ไม่ได้เปิดอยู่ส่งค่าเดิม
-  const saveSettings = (change) => act(['กำลังบันทึกการตั้งค่า'], 'บันทึกไม่สำเร็จ', 'บันทึกการตั้งค่าแล้ว', () => api('staffSaveSettings', { announcement: S.announcement, recorders: S.recorders, approvers: S.approvers, ...change }), drawSettings);
+  const saveSettings = (change) => act(['กำลังบันทึกการตั้งค่า'], 'บันทึกไม่สำเร็จ', 'บันทึกการตั้งค่าแล้ว', () => api('staffSaveSettings', { announcement: S.announcement, recorders: S.recorders, checkers: S.checkers, approvers: S.approvers, ...change }), drawSettings);
   // แถวที่ขยายอยู่ ช่องที่กรอกไม่ครบในแถวที่พับไว้ต้องเปิดให้เห็น
   const opened = new Set();
   form.addEventListener('invalid', (e) => { const d = e.target.closest('details'); if (d) d.open = true; }, true);
-  form.addEventListener('toggle', (e) => { const x = (part === 'steps' ? steps : people)[e.target.dataset.row]; if (e.target.open) opened.add(x); else opened.delete(x); }, true);
+  form.addEventListener('toggle', (e) => { if (!e.target.dataset.row) return; const x = (part === 'steps' ? steps : people)[e.target.dataset.row]; if (e.target.open) opened.add(x); else opened.delete(x); }, true);
   const fold = (x, i, title, sub, more, content) => `<details class="fold" data-row="${i}" ${opened.has(x) ? 'open' : ''}><summary><span><b>${title}</b><small>${sub}</small></span>${more}${icon('down')}</summary><div class="stack">${content}</div></details>`;
   if (part === 'news') {
     show(form, `<h2>ประกาศหน้าแรก</h2>${field('ข้อความประกาศ', `<textarea name="announcement" maxlength="300" placeholder="เว้นว่างถ้าไม่มีประกาศ">${esc(S.announcement)}</textarea>`)}<p class="mut">แสดงบนหน้าภาพรวมของครูทุกคน</p><button class="btn main big wide">บันทึกประกาศ</button>`);
@@ -261,7 +261,7 @@ function drawSettings() {
   }
   if (part === 'people') { peopleForm(); return; }
   show(form, `<h2>ลำดับการอนุมัติ</h2>${field('ใครบันทึกผลแทนผู้อนุมัติได้', select('recorders', S.recorderChoices, S.recorders))}
-    <p class="mut">ขั้นที่ 1 ส่งคำขอ และขั้นที่ 2 เจ้าหน้าที่ตรวจ มีเสมอ ขั้นต่อจากนั้นปรับได้ที่นี่ มีผลกับคำขอใหม่เท่านั้น</p><div class="stack tight" data-p="steps"></div><button type="button" class="btn wide" data-add>${icon('plus')}เพิ่มขั้น</button><button class="btn main big wide">บันทึกลำดับการอนุมัติ</button>`);
+    <p class="mut">ขั้นที่ 1 ส่งคำขอ และขั้นที่ 2 เจ้าหน้าที่ตรวจ มีเสมอ ขั้นต่อจากนั้นปรับได้ที่นี่ มีผลกับคำขอใหม่เท่านั้น</p>${checkerFold()}<div class="stack tight" data-p="steps"></div><button type="button" class="btn wide" data-add>${icon('plus')}เพิ่มขั้น</button><button class="btn main big wide">บันทึกลำดับการอนุมัติ</button>`);
   const drawSteps = () => show($('[data-p=steps]', form), steps.map((s, i) => fold(s, i, `ขั้นที่ ${i + 3} ${esc(s.name)}`, esc(s.person || 'ยังไม่ได้ใส่ชื่อผู้อนุมัติ'), s.active === 'ปิด' ? pill('off', 'ไม่ใช้') : '', `<div class="fields">${field('ชื่อขั้น', `<input data-i="${i}" data-k="name" value="${esc(s.name)}" maxlength="60" required>`, 'f8 m7', true)}${field('ชื่อย่อ', `<input data-i="${i}" data-k="short" value="${esc(s.short)}" maxlength="16" required>`, 'f4 m5', true)}${field('ชื่อผู้อนุมัติ (แสดงในบันทึกข้อความ)', `<input data-i="${i}" data-k="person" value="${esc(s.person)}" maxlength="100">`, 'f6')}${field('อีเมลแจ้งเตือน (ถ้าต้องการ)', `<input type="email" data-i="${i}" data-k="email" value="${esc(s.email)}">`, 'f6')}</div>
     <label class="switch"><span>ใช้ขั้นนี้</span><input type="checkbox" role="switch" data-i="${i}" data-k="active" ${s.active !== 'ปิด' ? 'checked' : ''}></label>
     <div class="row"><button type="button" class="btn small" data-move="${i}|-1" ${i ? '' : 'disabled'}>${icon('up')}เลื่อนขึ้น</button><button type="button" class="btn small" data-move="${i}|1" ${i < steps.length - 1 ? '' : 'disabled'}>${icon('down')}เลื่อนลง</button><button type="button" class="btn small bad-text" data-drop="${i}">${icon('x')}ลบขั้นนี้</button></div>`)).join('') || note('warn', 'ไม่มีขั้นอนุมัติ คำขอจะอนุมัติทันทีเมื่อเจ้าหน้าที่ตรวจครบ'));
@@ -273,7 +273,17 @@ function drawSettings() {
     if (b.dataset.move) { const [i, by] = b.dataset.move.split('|').map(Number); [steps[i], steps[i + by]] = [steps[i + by], steps[i]]; } else if (b.dataset.drop) steps.splice(Number(b.dataset.drop), 1); else { steps.push({ id: '', name: '', short: '', person: '', email: '', active: 'ใช้' }); opened.add(steps[steps.length - 1]); }
     drawSteps();
   };
-  form.onsubmit = (e) => { e.preventDefault(); saveSettings({ recorders: form.elements.recorders.value, approvers: steps }); };
+  form.onsubmit = (e) => { e.preventDefault(); saveSettings({ recorders: form.elements.recorders.value, approvers: steps, ...(S.checkers ? { checkers: { building: form.elements.checker_building.value, av: form.elements.checker_av.value } } : {}) }); };
+
+  /** ขั้นที่ 2 มีชื่อผู้รับผิดชอบแยกแต่ละส่วน ระบบหลังบ้านรุ่นเก่ายังเก็บชื่อนี้ไม่ได้ */
+  function checkerFold() {
+    const keys = Object.keys(SECTION);
+    const c = S.checkers;
+    const now = c ? keys.map((k) => c[k] || c.first[k]).filter(Boolean).join(' · ') : '';
+    return `<details class="fold" open><summary><span><b>ขั้นที่ 2 เจ้าหน้าที่ตรวจ</b><small>${esc(now || 'ยังไม่ได้ใส่ชื่อเจ้าหน้าที่')}</small></span>${icon('down')}</summary><div class="stack">${c
+      ? `<div class="fields">${keys.map((k) => field('เจ้าหน้าที่' + SECTION[k], input('checker_' + k, c[k], `maxlength="100" placeholder="${esc(c.first[k] || 'ชื่อ-สกุล')}"`), 'f6')).join('')}</div><p class="mut">แสดงในสถานะของคำขอและในบันทึกข้อความ ถ้าเว้นว่าง ใช้คนแรกของส่วนนั้นในรายชื่อเจ้าหน้าที่</p>`
+      : note('warn', 'ใส่ชื่อได้หลังวางโค้ดรุ่นใหม่ใน Apps Script และกด Deploy')}</div></details>`;
+  }
 
   function peopleForm() {
     const ROLES = [[SECTION.building, 'อาคารสถานที่'], [SECTION.av, 'โสตฯ'], [FULL, 'สิทธิ์เต็ม ทำได้ทั้งสองส่วน'], ['ผู้บริหาร', 'ผู้บริหาร ดูอย่างเดียว']];

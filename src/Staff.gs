@@ -10,6 +10,7 @@ function staffLoad_(token) {
   const history = read_('history');
   history.forEach((h) => { if (h.action === 'เจ้าหน้าที่จองแทน') bookedBy[h.no] = h.who; });
   const settings = settings_();
+  const named = namePending_();
   return {
     now: now_(),
     me: Object.assign({ owner: isOwner_(me.email), password: mine ? (mine.given ? 'given' : 'own') : 'none' }, me),
@@ -17,7 +18,7 @@ function staffLoad_(token) {
       building: canCheck_(me, 'building'), av: canCheck_(me, 'av'), manage: manage,
       record: recorderRoles_().indexOf(me.role) >= 0, book: !viewer,
     },
-    requests: read_('requests').reverse().map((r) => Object.assign(clean_(r), {
+    requests: read_('requests').reverse().map((r) => Object.assign(clean_(r), named(r), {
       files: (r.files || []).map((f) => f.name), screenFile: r.screenFile ? r.screenFile.name : '',
       bookedBy: bookedBy[r.no] || '', key: viewer ? '' : docKey_(r),
     })),
@@ -28,6 +29,7 @@ function staffLoad_(token) {
     announcement: settings.announcement,
     recorders: settings.recorders,
     recorderChoices: RECORDERS,
+    checkers: checkers_(),
     // ชื่อและอีเมลผู้อนุมัติเห็นเฉพาะคนที่แก้ได้
     approvers: read_('approvers').map((x) => (manage ? clean_(x) : { id: x.id, name: x.name, short: x.short, person: x.person, active: x.active })),
     owners: ['building', 'av'].reduce((o, k) => { o[k] = staff.filter((x) => x.role === SECTION[k] || x.role === ROLE.FULL).map((x) => x.name || x.email); return o; }, {}),
@@ -70,12 +72,13 @@ function staffCheck_(token, no, input) {
   const r = change_(no, input.updatedAt, me, (r) => {
     if (r.status !== STATUS.CHECK) throw userError_('คำขอนี้ไม่ได้อยู่ในขั้นตรวจของเจ้าหน้าที่');
     const requests = read_('requests');
+    const people = namePending_()(r).sections;
     parts.forEach((k) => {
       const part = input[k];
       const at = r.sections[k];
       if (!at) throw userError_('คำขอนี้ไม่มีงานของ' + SECTION[k]);
       if (at.state !== 'wait') throw userError_(SECTION[k] + 'บันทึกผลไปแล้ว');
-      Object.assign(at, { state: part.ok ? 'ok' : 'no', at: now_(), by: me.name, note: note, owner: text_(part.owner, 'ผู้ดูแลงาน', 100) });
+      Object.assign(at, { state: part.ok ? 'ok' : 'no', person: people[k].person, at: now_(), by: me.name, note: note, owner: text_(part.owner, 'ผู้ดูแลงาน', 100) });
       // จำไว้ว่าผู้มีสิทธิ์เต็มบันทึกแทนส่วนใด
       if (me.role !== SECTION[k]) at.proxy = true;
       if (!part.ok) {

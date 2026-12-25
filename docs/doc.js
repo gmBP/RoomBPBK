@@ -33,9 +33,9 @@ function staffBox(r) {
   const main = r.sections[parts[0]] || {};
   const choices = parts.map((s) => {
     const x = r.sections[s];
-    return `<div>${parts.length > 1 ? `<span class="dept">${SECTION[s]}</span>` : ''}${tick(x.state === 'ok', 'ว่าง')}${tick(x.state === 'no', 'ไม่ว่าง')}${x.note ? `<div class="sm">${esc(x.note)}</div>` : ''}${s !== parts[0] && x.by ? `<span class="sm">โดย ${esc(x.by)}</span>` : ''}</div>`;
+    return `<div>${parts.length > 1 ? `<span class="dept">${SECTION[s]}</span>` : ''}${tick(x.state === 'ok', 'ว่าง')}${tick(x.state === 'no', 'ไม่ว่าง')}${x.note ? `<div class="sm">${esc(x.note)}</div>` : ''}${s !== parts[0] && x.person || x.by ? `<div class="sm">เจ้าหน้าที่${SECTION[s]} ${esc(x.person || x.by)}</div>` : ''}</div>`;
   }).join('');
-  return opinion('ความเห็นเจ้าหน้าที่ผู้รับผิดชอบ', choices, sign(main.by, parts[0] === 'av' ? 'เจ้าหน้าที่โสตฯ' : 'เจ้าหน้าที่สำนักงานกลุ่มการบริหารทั่วไป', main.at));
+  return opinion('ความเห็นเจ้าหน้าที่ผู้รับผิดชอบ', choices, sign(main.person || main.by, parts[0] === 'av' ? 'เจ้าหน้าที่โสตฯ' : 'เจ้าหน้าที่สำนักงานกลุ่มการบริหารทั่วไป', main.at));
 }
 function stepBox(s, last) {
   const [heading, title] = FULL_TITLE[s.name] || ['ความเห็น' + s.name, s.name];

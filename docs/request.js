@@ -46,9 +46,10 @@ function timelineHtml(r) {
       body = Object.keys(SECTION).filter((k) => r.sections[k]).map((k) => {
         const x = r.sections[k];
         return `<p>${tag(k, SECTION[k] + (x.state === 'wait' ? (isLive(r) ? ' กำลังตรวจ' : ' ไม่ได้ตรวจ') : (x.state === 'ok' ? ' ผ่าน ' : ' จัดให้ไม่ได้ ') + stamp(x.at)))}</p>`
-          + (x.by ? `<p class="mut">${esc(x.by)}${x.proxy ? ' (สิทธิ์เต็ม) บันทึกแทน' + SECTION[k] : ''}${x.owner ? ' · ผู้ดูแลงาน ' + esc(x.owner) : ''}${x.ready ? ' · เตรียมแล้ว ' + stamp(x.ready) : ''}</p>` : '') + (x.note ? `<p>${esc(x.note)}</p>` : '');
+          + (x.person && x.person !== x.by ? `<p>ผู้รับผิดชอบ ${esc(x.person)}</p>` : '') + (x.by ? `<p class="mut">${esc(x.by)}${x.proxy ? ' (สิทธิ์เต็ม) บันทึกแทน' + SECTION[k] : ''}${x.owner ? ' · ผู้ดูแลงาน ' + esc(x.owner) : ''}${x.ready ? ' · เตรียมแล้ว ' + stamp(x.ready) : ''}</p>` : '') + (x.note ? `<p>${esc(x.note)}</p>` : '');
       }).join('');
     } else if (s.step.by) body = `<p class="mut">${s.step.person ? esc(s.step.person) + ' · ' : ''}${esc(s.step.by)} บันทึกแทน · ${stamp(s.step.at)}</p>${s.step.note ? `<p>${esc(s.step.note)}</p>` : ''}`;
+    else if (s.step.person && isLive(r)) body = `<p>ผู้อนุมัติ ${esc(s.step.person)}</p>`;
     return `<li class="${s.cls}"><span class="dot">${i + 1}</span><b>${esc(s.name)}</b><em>${esc(s.text)}</em>${body}</li>`;
   }).join('')}</ol>`;
 }

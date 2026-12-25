@@ -143,10 +143,14 @@ function staffSaveStaff_(token, input) {
   });
 }
 
-/** input = { announcement, recorders, approvers } ลำดับใน approvers คือลำดับการอนุมัติ มีผลกับคำขอใหม่เท่านั้น */
+/** input = { announcement, recorders, checkers: { building, av }, approvers } ลำดับใน approvers คือลำดับการอนุมัติ มีผลกับคำขอใหม่เท่านั้น */
 function staffSaveSettings_(token, input) {
   const me = requireStaff_(token, [ROLE.FULL]);
   const next = { announcement: text_(input.announcement, 'ประกาศ', 300), recorders: oneOf_(input.recorders, RECORDERS, 'ผู้บันทึกผล') };
+  // หน้าเว็บที่เปิดค้างไว้ก่อนมีช่องนี้ไม่ได้ส่งมา ให้ใช้ค่าเดิม
+  const checkers = input.checkers || checkers_();
+  next.checkerBuilding = text_(checkers.building, 'ชื่อเจ้าหน้าที่อาคารสถานที่', 100);
+  next.checkerAv = text_(checkers.av, 'ชื่อเจ้าหน้าที่โสตฯ', 100);
   if (!Array.isArray(input.approvers) || input.approvers.length > 8) throw userError_('ขั้นอนุมัติมีได้ไม่เกิน 8 ขั้น');
   const rows = input.approvers.map((x) => ({
     id: String(x.id || ''), name: text_(x.name, 'ชื่อขั้นอนุมัติ', 60, true), short: text_(x.short, 'ชื่อย่อ', 16, true),
