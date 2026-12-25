@@ -23,7 +23,6 @@ const ACTIVE = 'ใช้';
 const INACTIVE = 'ปิด';
 const ALL_ROOMS = '*';
 
-const ROOM_TYPES = ['ห้องประชุม', 'ห้องเรียน', 'ห้องกิจกรรม'];
 const UNIT_STATES = ['พร้อมใช้', 'ยืมออก', 'ส่งซ่อม', 'ชำรุด'];
 const SCREENS = ['จอ LED', 'ฉายด้วยโปรเจกเตอร์'];
 
