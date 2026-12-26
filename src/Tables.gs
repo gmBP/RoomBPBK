@@ -15,7 +15,7 @@ function staffSaveRoom_(token, input) {
   const me = requireStaff_(token, [ROLE.BUILDING, ROLE.FULL]);
   const x = input.room;
   const room = {
-    name: text_(x.name, 'ชื่อห้อง', 80, true), type: oneOf_(x.type, ROOM_TYPES, 'ประเภทห้อง'),
+    name: text_(x.name, 'ชื่อห้อง', 80, true), type: text_(x.type, 'ประเภทสถานที่', 60, true),
     building: text_(x.building, 'อาคาร', 60, true), floor: text_(x.floor, 'ชั้น', 20), seats: whole_(x.seats, 'ความจุ', 1, 5000),
     width: metres_(x.width, 'ความกว้างห้อง', 3, 60), length: metres_(x.length, 'ความยาวห้อง', 3, 60),
     stageWidth: metres_(x.stageWidth, 'ความกว้างเวที', 0, 60), stageDepth: metres_(x.stageDepth, 'ความลึกเวที', 0, 30),
