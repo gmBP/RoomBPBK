@@ -24,7 +24,7 @@ function qr(no) {
   return q.createSvgTag({ cellSize: 3, margin: 0, scalable: true });
 }
 const sign = (name, title, at, after = '', image = '') => `<div class="sg${after ? ' by' : ''}"><div class="ln"><span class="w">ลงชื่อ</span><span class="s">${image ? `<img src="${esc(image)}" alt="ลายเซ็น">` : ''}</span>${after ? `<span class="w">${after}</span>` : ''}</div>
-  <div>(${name ? esc(name) : '.'.repeat(44)})</div><div>${esc(title)}</div>${at ? `<div class="sm">${dateOf(at.slice(0, 10))}</div>` : ''}</div>`;
+  <div>(${name ? esc(name) : '.'.repeat(44)})</div><div>${esc(title)}</div>${at ? `<div>${/^\d/.test(at) ? dateOf(at.slice(0, 10)) : esc(at)}</div>` : ''}</div>`;
 const opinion = (title, choices, who) => `<div class="op"><b>${esc(title)}</b><div class="pick2">${choices}</div>${who}</div>`;
 
 /** ระบบหลังบ้านส่งมาเฉพาะลายเซ็นของขั้นที่บันทึกผลแล้ว */
@@ -34,7 +34,7 @@ function staffBox(r) {
   const parts = Object.values(r.sections);
   const no = parts.some((x) => x.state === 'no');
   const all = (pick) => [...new Set(parts.map(pick).filter(Boolean))];
-  const notes = all((x) => x.note).map((x) => `<div class="sm">${esc(x)}</div>`).join('');
+  const notes = all((x) => x.note).map((x) => `<div>${esc(x)}</div>`).join('');
   return opinion('ความเห็นเจ้าหน้าที่ผู้รับผิดชอบ', tick(!no && parts.every((x) => x.state === 'ok'), 'ว่าง') + tick(no, 'ไม่ว่าง') + notes,
     sign(all((x) => x.person || x.by).join(' / '), 'เจ้าหน้าที่สำนักงาน', all((x) => x.at).sort().pop(), '', signature(r, 'CHECK')));
 }
@@ -43,18 +43,18 @@ const HEADS = [['S01', 'building', 'หัวหน้างานอาคา�
 function opinions(r) {
   const heads = HEADS.map(([id, section, name]) => {
     const step = r.steps.find((s) => s.id === id);
-    return stepBox(r, step || { name, state: 'wait' }, false, step || r.sections[section] ? '' : `<div class="sm">คำขอนี้ไม่ได้ใช้งาน${SECTION[section]}</div>`);
+    return stepBox(r, step || { name, state: 'wait', at: r.sections[section] ? '' : 'คำขอนี้ไม่ได้ใช้งาน' + SECTION[section] }, false);
   });
   const rest = r.steps.filter((s) => !HEADS.some(([id]) => id === s.id));
   return `<div class="three">${staffBox(r)}${heads.join('')}</div><div class="rest">${rest.map((s, i) => stepBox(r, s, i === rest.length - 1)).join('')}</div>`;
 }
-function stepBox(r, s, last, extra = '') {
+function stepBox(r, s, last) {
   const [heading, title] = FULL_TITLE[s.name] || ['ความเห็น' + s.name, s.name];
   const why = s.state === 'no' ? `<u>${esc(s.note)}</u>` : '.'.repeat(24);
-  const note = s.state === 'ok' && s.note ? `<div class="sm">${esc(s.note)}</div>` : '';
+  const note = s.state === 'ok' && s.note ? `<div>${esc(s.note)}</div>` : '';
   const choices = last ? tick(s.state === 'ok', 'อนุญาต') + tick(s.state === 'no', 'ไม่อนุญาต เพราะ ' + why)
     : tick(s.state === 'ok', 'สมควรอนุญาต') + tick(s.state === 'no', 'ไม่สมควรอนุญาต' + (s.state === 'no' ? ' เพราะ ' + why : ''));
-  return opinion(heading, choices + note + extra, sign(s.person, title, s.at, '', signature(r, s.id)));
+  return opinion(heading, choices + note, sign(s.person, title, s.at, '', signature(r, s.id)));
 }
 
 function paper(r) {
@@ -76,12 +76,12 @@ function paper(r) {
     ${line('ระหว่างเวลา', u(hm(r.startTime) + ' น.'), 'ถึง', u(hm(r.endTime) + ' น.'))}
     ${line('โดยมีผู้เข้าใช้อาคารสถานที่ จำนวน', u(r.people, 'cnt'), 'คน และขอความอนุเคราะห์ใช้อุปกรณ์ ดังนี้')}
     <div class="grid2">${list(1, 'โสตทัศนูปกรณ์', av)}${list(2, 'วัสดุอุปกรณ์', things)}</div>
-    <p>ในการขอใช้อาคารสถานที่ครั้งนี้ ข้าพเจ้าสัญญาจะรับผิดชอบและปฏิบัติตามระเบียบ<span class="w">โรงเรียนบางพลีราษฎร์บำรุง</span> ว่าด้วยการใช้อาคารสถานที่ของสถานศึกษา พ.ศ. 2567 อย่างเคร่งครัด</p>
+    <p>ในการขอใช้อาคารสถานที่ครั้งนี้ ข้าพเจ้าสัญญาจะรับผิดชอบและปฏิบัติตามระเบียบ<span class="w">โรงเรียนบางพลีราษฎร์บำรุง</span> <span class="w">ว่าด้วยการใช้</span>อาคารสถานที่ของสถานศึกษา พ.ศ. 2567 อย่างเคร่งครัด</p>
     <p>จึงเรียนมาเพื่อโปรดพิจารณา</p>
     ${sign(r.name, '', '', 'ผู้ขอใช้อาคารสถานที่')}
     <div class="ops">${opinions(r)}</div>
-    <div class="foot"><div class="sm">${r.approved ? '' : `<b>${r.status.startsWith('รอ') ? 'พิมพ์ก่อนอนุมัติครบ ' : ''}(สถานะ: ${esc(r.status)})</b><br>`}${byStaff ? '' : 'หมายเหตุ หากต้องการเอกสารฉบับจริงให้ติดต่องานอาคารสถานที่ กลุ่มบริหารทั่วไป'}</div>
-      <div class="code"><span>รหัสบันทึกข้อความ<br><b>${esc(r.no)}</b><br><small>เจ้าหน้าที่สแกนเพื่อเปิดคำขอ</small></span><div class="qr">${qr(r.no)}</div></div></div>`;
+    <div class="foot"><div>${r.approved ? '' : `<b>${r.status.startsWith('รอ') ? 'พิมพ์ก่อนอนุมัติครบ ' : ''}(สถานะ: ${esc(r.status)})</b><br>`}${byStaff ? '' : 'หมายเหตุ หากต้องการเอกสารฉบับจริง<span class="w">ให้ติดต่องานอาคารสถานที่ กลุ่มบริหารทั่วไป</span>'}</div>
+      <div class="code"><span>รหัสบันทึกข้อความ<br><b>${esc(r.no)}</b><br>เจ้าหน้าที่สแกนเพื่อเปิดคำขอ</span><div class="qr">${qr(r.no)}</div></div></div>`;
 }
 
 $('#print').onclick = () => print();
@@ -92,8 +92,8 @@ call('getDocument', link.get('no'), link.get('k')).then((r) => {
   const a4 = show('#a4', paper(r));
   const plan = r.layout ? `<div class="page2"><h1>ผัง${esc(r.roomName)}</h1><p>${esc(r.no)} · ${dateOf(r.date)} ${span(r)} น. · ${r.layout.seats} ที่นั่ง · ${planNeeds(r.layout)}</p>${planSvg(r.layout, true)}</div>` : '';
   // ข้อความยาวให้ลดขนาดตัวอักษรจนพอดีหนึ่งหน้า A4 ต้องรอฟอนต์มาก่อนจึงวัดได้
-  document.fonts.ready.then(() => {
-    for (let size = 14.5; size >= 12 && a4.offsetHeight > A4_HEIGHT; size -= 0.5) a4.style.fontSize = size + 'px';
+  Promise.all([400, 700].map((w) => document.fonts.load(w + " 16pt 'TH Sarabun New'", 'ก'))).catch(() => {}).then(() => {
+    for (let size = 15.5; size >= 12 && a4.offsetHeight > A4_HEIGHT; size -= 0.5) a4.style.fontSize = size + 'pt';
     a4.insertAdjacentHTML('beforeend', plan);
     $$('[data-css]', a4).forEach((x) => { x.style.cssText = x.dataset.css; });
   });
