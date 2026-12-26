@@ -7,7 +7,7 @@ const { createApp, OWNER } = require('./gas');
 const { seedSample, SAMPLE_STAFF } = require('./sample');
 
 const DOCS = path.join(__dirname, '..', 'docs');
-const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', webp: 'image/webp', png: 'image/png' };
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', webp: 'image/webp', png: 'image/png', woff2: 'font/woff2' };
 
 // แปลงรหัสผ่านแบบเดียวกับ passwordKey ใน docs/staff.js
 const keyOf = (email) => pbkdf2Sync('sample123', 'roombpbk|' + email, 600000, 32, 'sha256').toString('hex');
