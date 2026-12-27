@@ -6,8 +6,8 @@ const SAMPLE_STAFF = [
 ];
 const SAMPLE_TEACHER = 'teacher@bp-school.ac.th';
 
-/** ownerToken = เข้าใช้งานในฐานะเจ้าของแล้ว */
-function seedSample(app, ownerToken) {
+/** ownerToken = เข้าใช้งานในฐานะเจ้าของแล้ว user(email) = token ของครูที่ยืนยันอีเมลแล้ว */
+function seedSample(app, ownerToken, user) {
   const real = Date.now();
   const DAY = 86400000;
   const iso = (ms) => new Date(ms + 7 * 3600000).toISOString().slice(0, 10);
@@ -21,10 +21,11 @@ function seedSample(app, ownerToken) {
   run('staffSaveStaff', ownerToken, { seen, rows: [...seen, ...SAMPLE_STAFF.map(([email, name, role]) => ({ email, name, role }))] });
 
   const PEOPLE = [['นางสาวสมใจ ตัวอย่าง', 'กลุ่มสาระฯ ภาษาไทย', SAMPLE_TEACHER], ['นายสมหมาย สมมติ', 'กลุ่มสาระฯ วิทยาศาสตร์และเทคโนโลยี', 'sommai@bp-school.ac.th'], ['นางสมศรี ทดลอง', 'กลุ่มบริหารงานวิชาการ', 'somsri@bp-school.ac.th'], ['นายสมชาย ทดสอบ', 'กิจกรรมพัฒนาผู้เรียน', 'somchai@bp-school.ac.th']];
+  const tokens = PEOPLE.map((p) => user(p[2]));
   const send = (who, roomId, date, startTime, endTime, title, more = {}) => run('submitRequest', {
     email: PEOPLE[who][2], name: PEOPLE[who][0], position: 'ครู', department: PEOPLE[who][1], phone: '080 000 0000', title, kind: 'ประชุม', detail: '', roomId, date, startTime, endTime,
     people: 25, setup: 'ใช้ตามที่ห้องจัดไว้', layout: null, items: [], screen: '', files: [], policy: true, ...more,
-  });
+  }, tokens[who]);
   const find = (no) => load().requests.find((r) => r.no === no);
   /** เดินคำขอไปถึงขั้นที่ level: 1 = เจ้าหน้าที่ตรวจแล้ว, 2 = หัวหน้างานครบ, 3 = รองผู้อำนวยการ, 4 = ผู้อำนวยการ */
   const advance = (no, level) => {

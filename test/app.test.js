@@ -33,7 +33,8 @@ function school(opts) {
   app.to = () => app.mail.map((m) => m.to);
   return app;
 }
-const send = (app, extra) => app.run('submitRequest', booking(extra));
+const send = (app, extra) => { const input = booking(extra); return app.run('submitRequest', input, app.user(input.email)); };
+const mineOf = (app, email = ME) => app.run('getMyRequests', email, app.user(email));
 
 test('เลขที่เริ่ม 001 ใหม่วันที่ 1 ต.ค. ตามเวลาไทย', () => {
   const app = createApp({ now: '2026-09-30T16:59:59Z' });
@@ -344,9 +345,9 @@ test('ข้อมูลที่ทุกคนเห็นไม่มีช�
   const { key } = send(app);
   const board = JSON.stringify(app.run('getBoard', '2026-12-01', '2026-12-31'));
   for (const secret of [ME, 'ครู ทดสอบ', '081', key, OWNER]) assert.ok(!board.includes(secret), secret);
-  const mine = JSON.stringify(app.run('getMyRequests', ME));
+  const mine = JSON.stringify(mineOf(app));
   for (const secret of ['081', key]) assert.ok(!mine.includes(secret), secret);
-  assert.deepEqual(app.run('getMyRequests', 'other@bp-school.ac.th'), []);
+  assert.deepEqual(mineOf(app, 'other@bp-school.ac.th'), []);
 });
 
 test('ไฟล์และเอกสารเปิดได้เฉพาะผู้มีรหัส และส่งภาพขึ้นจอภายหลังได้', () => {
@@ -410,7 +411,7 @@ test('ลายเซ็นขึ้นในใบเฉพาะขั้น�
   save({ signatures: { S01: '' } });
   assert.deepEqual(signs(), { CHECK: png('C') });
   for (const t of [app.building, app.av, app.exec]) assert.equal(app.run('staffLoad', t).signatures, null);
-  for (const out of [app.run('getMyRequests', ME), app.run('getBoard', '2026-12-01', '2026-12-31'), app.run('staffLoad', app.building)]) assert.ok(!JSON.stringify(out).includes('iVBOR'));
+  for (const out of [mineOf(app), app.run('getBoard', '2026-12-01', '2026-12-31'), app.run('staffLoad', app.building)]) assert.ok(!JSON.stringify(out).includes('iVBOR'));
   assert.ok(!JSON.stringify(app.sheet('ประวัติ').rows).includes('iVBOR'));
   app.run('staffUndo', app.full, no, app.get(no).updatedAt);
   app.run('staffUndo', app.full, no, app.get(no).updatedAt);
@@ -461,13 +462,13 @@ test('คำสั่งที่เรียกจากอินเทอร�
   const app = createApp();
   for (const a of ['setup', 'save_', 'remindTomorrow', 'constructor', 'toString', '__proto__', undefined]) assert.throws(() => app.run(a), /ไม่รู้จักคำสั่ง/, String(a));
   assert.match(app.post('not json').error, /ระบบขัดข้อง/);
-  assert.match(app.post('{"action":"submitRequest"}').error, /ระบบขัดข้อง/);
+  assert.match(app.post('{"action":"staffSaveStaff"').error, /ระบบขัดข้อง/);
 });
 
 test('ข้อความที่ขึ้นต้นด้วย = ไม่กลายเป็นสูตร และ HTML ในอีเมลถูก escape', () => {
   const app = createApp();
   send(app, { title: '=IMPORTXML("x")<img src=x>' });
-  assert.equal(app.run('getMyRequests', ME)[0].title, '=IMPORTXML("x")<img src=x>');
+  assert.equal(mineOf(app)[0].title, '=IMPORTXML("x")<img src=x>');
   assert.doesNotMatch(app.mail[0].htmlBody, /<img/);
 });
 
@@ -475,7 +476,7 @@ test('อีเมลส่งไม่ได้ คำขอยังถูก�
   const app = createApp();
   app.google.mailDown = true;
   assert.equal(send(app).mailed, false);
-  assert.equal(app.run('getMyRequests', ME).length, 1);
+  assert.equal(mineOf(app).length, 1);
 });
 
 test('หัวคอลัมน์ถูกสลับ ระบบหยุดแทนที่จะเขียนผิดช่อง', () => {
@@ -504,4 +505,46 @@ test('เจ้าหน้าที่จองแทนได้ และเ�
   const { no } = app.run('staffBook', app.av, booking({ policy: undefined }));
   assert.equal(app.get(no).bookedBy, AV);
   assert.equal(app.get(no).status, 'รอเจ้าหน้าที่');
+});
+
+test('ครูยืนยันอีเมลด้วยรหัสก่อนส่งและดูคำขอ และใช้ชื่อคนอื่นไม่ได้', () => {
+  const app = createApp();
+  const other = 'other@bp-school.ac.th';
+  for (const token of [undefined, '', 'x|9999999999999|y', app.full]) {
+    for (const call of [['submitRequest', booking(), token], ['getMyRequests', ME, token]]) assert.throws(() => app.run(...call), (e) => e.signIn && /ยืนยันอีเมล/.test(e.message));
+  }
+  assert.throws(() => app.run('getMyRequests', ME, app.signIn()), /ยืนยันอีเมล/, 'token เจ้าหน้าที่ใช้แทนไม่ได้');
+  assert.throws(() => app.run('userRequestCode', 'a@gmail.com'), /อีเมลโรงเรียน/);
+
+  const challenge = app.run('userRequestCode', ' Teacher@bp-school.ac.th ');
+  assert.equal(app.mail.at(-1).to, ME);
+  assert.throws(() => app.run('staffVerifyCode', challenge, app.code(), 'a'.repeat(64)), /รหัสไม่ถูกต้อง/, 'รหัสของครูใช้ตั้งรหัสผ่านเจ้าหน้าที่ไม่ได้');
+  const { email, token } = app.run('userVerifyCode', challenge, app.code());
+  assert.equal(email, ME);
+  assert.throws(() => app.run('userVerifyCode', challenge, app.code()), /รหัสไม่ถูกต้อง/, 'ใช้ซ้ำไม่ได้');
+  assert.throws(() => app.run('staffLoad', token), /ส่วนเจ้าหน้าที่/);
+
+  app.run('submitRequest', booking({ email: other }), token);
+  assert.equal(app.run('getMyRequests', other, token).length, 1, 'ใช้อีเมลที่ยืนยัน ไม่ใช่อีเมลที่ส่งมา');
+  assert.equal(mineOf(app, other).length, 0);
+  assert.throws(() => app.run('getMyRequests', other, token.replace(ME, other)), /ยืนยันอีเมล/);
+  app.now += 181 * 86400000;
+  assert.throws(() => app.run('getMyRequests', ME, token), /ยืนยันอีเมล/);
+});
+
+test('รหัสยืนยันของครูผิด 5 ครั้งต้องขอใหม่ จำกัดการส่ง และแจ้งเมื่อส่งอีเมลไม่ได้', () => {
+  const app = createApp();
+  const challenge = app.run('userRequestCode', ME);
+  const code = app.code();
+  for (let i = 0; i < 5; i++) assert.throws(() => app.run('userVerifyCode', challenge, 'x'), /รหัสไม่ถูกต้อง/);
+  assert.throws(() => app.run('userVerifyCode', challenge, code), /รหัสไม่ถูกต้อง/);
+  assert.throws(() => app.run('userRequestCode', ME), /รอ 1 นาที/);
+  for (let i = 0; i < 4; i++) { app.now += 61000; app.run('userRequestCode', ME); }
+  app.now += 61000;
+  assert.throws(() => app.run('userRequestCode', ME), /ครบ 5 ครั้ง/);
+  const late = app.run('userRequestCode', 'late@bp-school.ac.th');
+  app.now += 11 * 60000;
+  assert.throws(() => app.run('userVerifyCode', late, app.code()), /หมดอายุ/);
+  app.google.mailDown = true;
+  assert.throws(() => app.run('userRequestCode', 'down@bp-school.ac.th'), /ส่งอีเมลรหัสไม่สำเร็จ/);
 });

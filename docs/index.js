@@ -2,10 +2,13 @@
 
 const KEYS = 'roombooking-keys'; // กุญแจของคำขอที่ส่งจากเครื่องนี้ ใช้เปิดบันทึกข้อความและไฟล์แนบ
 const EMAIL = 'roombooking-email';
+const TOKEN = 'roombooking-token'; // ได้หลังยืนยันอีเมล ใช้ได้ 180 วัน
+const PENDING = 'roombooking-code'; // รอกรอกรหัส เก็บไว้เพราะมือถืออาจโหลดหน้าใหม่ตอนสลับไปเปิดอีเมล
 const NAV = [['home', 'home', 'ภาพรวม'], ['calendar', 'cal', 'ตารางห้อง', 'ตาราง'], ['book', 'plus', 'จองห้อง'], ['mine', 'list', 'คำขอของฉัน', 'คำขอ']];
 const PARENT = { plan: 'book', detail: 'mine' };
-const me = { email: store.get(EMAIL) || '', rows: null, error: '' };
+const me = { email: store.get(EMAIL) || '', token: store.get(TOKEN) || '', rows: null, error: '' };
 let homeBoard = null;
+let back = ''; // หน้าที่จะกลับไปหลังยืนยันอีเมล
 let from = 'mine'; // หน้าที่จะกลับไปจากรายละเอียดคำขอ
 const keyOf = (no) => (store.get(KEYS) || {})[no];
 
@@ -14,7 +17,7 @@ async function loadMine(again) {
   if (me.rows && !again) return;
   me.error = '';
   const email = me.email; // ถ้าเปลี่ยนผู้ใช้ระหว่างรอ ต้องไม่แสดงคำขอของคนก่อน
-  try { const rows = await call('getMyRequests', email); if (me.email === email) me.rows = rows; } catch (e) { me.error = e.message; }
+  try { const rows = await call('getMyRequests', email, me.token); if (me.email === email) me.rows = rows; } catch (e) { me.error = e.message; if (e.signIn) signedOut(); }
 }
 function setEmail(email) {
   me.email = email.trim().toLowerCase();
@@ -26,31 +29,94 @@ const known = (p) => !!(me.email && p && p.title && p.firstName && p.email.toLow
 function drawUser() {
   const p = store.get(PROFILE);
   drawWho(p.firstName + ' ' + p.lastName, p.position || 'ครู', ['<button type="button" data-me>เปลี่ยนผู้ใช้</button>', '<a href="staff.html">สำหรับเจ้าหน้าที่และผู้บริหาร</a>']);
-  $('[data-me]').onclick = () => { me.email = ''; me.rows = null; homeBoard = null; [EMAIL, PROFILE, KEYS].forEach(store.drop); $('#book').innerHTML = $('#plan').innerHTML = ''; ask(); };
+  $('[data-me]').onclick = () => { me.email = me.token = ''; me.rows = null; homeBoard = null; [EMAIL, TOKEN, PROFILE, KEYS].forEach(store.drop); $('#book').innerHTML = $('#plan').innerHTML = ''; ask(); };
 }
 
-/** ยังไม่รู้ว่าใครใช้ ให้ถามอีเมลและชื่อก่อนแสดงหน้าอื่น เหมือนระบบจองรถ ไม่ใช่การยืนยันตัวตน */
-function ask() {
+/** ยังไม่รู้ว่าใครใช้ ให้ถามอีเมลและชื่อก่อนแสดงหน้าอื่น แล้วยืนยันอีเมลด้วยรหัส */
+function ask(problem) {
   const p = store.get(PROFILE) || {};
   show('#nav', '');
   show('#who', '');
   showPage('enter');
-  show('#enter', `<form class="card login"><img src="logo.png" alt=""><h1>ยินดีต้อนรับ</h1><p>กรอกอีเมลโรงเรียนและชื่อเพื่อเข้าใช้งาน ครั้งต่อไประบบจะจำไว้ในเครื่องนี้</p>
+  show('#enter', `<form class="card login"><img src="logo.png" alt=""><h1>ยินดีต้อนรับ</h1><p>กรอกอีเมลโรงเรียนและชื่อ แล้วยืนยันด้วยรหัสที่ส่งไปทางอีเมล ทำครั้งเดียว ระบบจะจำไว้ในเครื่องนี้</p><div data-p="error" role="alert">${problem ? note('warn', esc(problem)) : ''}</div>
     ${field('อีเมลโรงเรียน', emailInput(p.email || me.email), '', true)}${pickField('title', 'คำนำหน้า', p.title, '')}${field('ชื่อ', input('firstName', p.firstName, 'maxlength="40" autocomplete="given-name" required'), '', true)}${field('นามสกุล', input('lastName', p.lastName, 'maxlength="40" autocomplete="family-name" required'), '', true)}
     <button class="btn main big">เข้าใช้งาน</button><p class="mut">ถ้าใช้เครื่องร่วมกับผู้อื่น ให้กด "เปลี่ยนผู้ใช้" ที่เมนูมุมขวาบนเมื่อใช้เสร็จ</p></form>`);
   $('#enter form').onsubmit = (e) => {
     e.preventDefault();
     const f = readPicks(Object.fromEntries(new FormData(e.target)));
     const email = f.email.trim().toLowerCase();
-    store.set(PROFILE, { ...((p.email || '').toLowerCase() === email && p), email, title: f.title, firstName: f.firstName.trim(), lastName: f.lastName.trim() });
-    setEmail(email);
-    enter();
+    const next = { ...((p.email || '').toLowerCase() === email && p), email, title: f.title, firstName: f.firstName.trim(), lastName: f.lastName.trim() };
+    waiting(e.submitter, 'กำลังส่งรหัส', () => sendCode(next));
   };
+}
+/** กันกดซ้ำระหว่างรอ และแสดงข้อผิดพลาดในการ์ดเดียวกัน */
+async function waiting(button, text, work) {
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = text;
+  show('#enter [data-p=error]', '');
+  try { await work(); } catch (e) { show('#enter [data-p=error]', note('no', esc(e.message))); }
+  button.disabled = false;
+  button.textContent = label;
+}
+async function sendCode(next) {
+  let challenge;
+  try { challenge = await call('userRequestCode', next.email); } catch (e) {
+    // หน้าเว็บอัปเดตก่อน Apps Script ระบบหลังบ้านรุ่นเดิมยังไม่รู้จักการยืนยัน ให้เข้าแบบเดิมไปก่อน เมื่ออัปเดตแล้วจะถามยืนยันเอง
+    if (e.message !== 'ไม่รู้จักคำสั่งนี้') throw e;
+    verified(next, '');
+    return;
+  }
+  const pending = { challenge, next, at: Date.now() };
+  store.set(PENDING, pending);
+  askCode(pending);
+}
+/** กรอกรหัสจากอีเมล */
+function askCode({ challenge, next }) {
+  show('#nav', '');
+  show('#who', '');
+  showPage('enter');
+  show('#enter', `<form class="card login"><img src="logo.png" alt=""><h1>ยืนยันอีเมล</h1><p>ส่งรหัส 8 หลักไปที่ <b>${esc(next.email)}</b> แล้ว ใช้ได้ 10 นาที ถ้าไม่พบใน 1-2 นาที ให้ดูในจดหมายขยะ</p><div data-p="error" role="alert"></div>
+    <a class="btn wide" href="https://mail.google.com/mail/?authuser=${encodeURIComponent(next.email)}" target="_blank" rel="noopener">เปิดอีเมล</a>
+    ${field('รหัส 8 หลักจากอีเมล', input('code', '', 'inputmode="numeric" autocomplete="one-time-code" pattern="\\s*[0-9]{8}\\s*" title="ตัวเลข 8 หลัก" required'), '', true)}
+    <button class="btn main big">ยืนยันและเข้าใช้งาน</button><div class="row"><button type="button" class="btn ghost grow" data-again>ส่งรหัสใหม่</button><button type="button" class="btn ghost grow" data-back>แก้อีเมล</button></div></form>`);
+  const form = $('#enter form');
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    waiting(e.submitter, 'กำลังตรวจรหัส', async () => {
+      const { token } = await call('userVerifyCode', challenge, form.elements.code.value.trim());
+      verified(next, token);
+    });
+  };
+  $('[data-again]', form).onclick = (e) => waiting(e.target, 'กำลังส่งรหัส', async () => { await sendCode(next); show('#enter [data-p=error]', note('ok', 'ส่งรหัสใหม่แล้ว รหัสเดิมไม่ต้องใช้')); });
+  $('[data-back]', form).onclick = () => { store.drop(PENDING); store.set(PROFILE, next); ask(); };
+  form.elements.code.focus();
+}
+/** token ว่าง = ระบบหลังบ้านรุ่นเดิมที่ยังไม่ยืนยันอีเมล */
+function verified(next, token) {
+  store.drop(PENDING);
+  const old = $('#book [name=email]');
+  if (old && token && old.value.trim().toLowerCase() === next.email) old.readOnly = true; // กรอกฟอร์มค้างไว้ก่อนถูกถามยืนยัน
+  else if (old) { $('#book').innerHTML = $('#plan').innerHTML = ''; back = ''; }
+  me.token = token;
+  if (token) store.set(TOKEN, token);
+  store.set(PROFILE, next);
+  setEmail(next.email);
+  enter();
+}
+/** ระบบหลังบ้านแจ้งว่ายังไม่ยืนยันหรือหมดอายุ ชื่อเดิมยังอยู่ กดยืนยันแล้วกลับไปหน้าที่ค้างไว้ */
+function signedOut() {
+  if (!$('#enter').hidden) return;
+  back = $('#book').innerHTML && !$('#book').hidden ? 'book' : '';
+  me.token = '';
+  store.drop(TOKEN);
+  ask('กรุณายืนยันอีเมลก่อนใช้งานต่อ ข้อมูลเดิมของท่านยังอยู่ครบ');
 }
 function enter() {
   drawNav(NAV, go);
   drawUser();
-  go('home');
+  go(back || 'home');
+  back = '';
 }
 
 /** ตารางที่ทุกคนเห็น รวมคำขอของฉันเข้าไป ทำให้กดเปิดได้ และเห็นรายการที่ไม่อนุมัติเป็นสีแดง */
@@ -112,7 +178,7 @@ async function find(e) {
 const planOpen = (opts) => { showPage('plan', 'book'); plannerPage($('#plan'), opts); };
 function book(preset) {
   bookingForm($('#book'), {
-    load: (a, b) => call('getBoard', a, b), submit: (input) => call('submitRequest', input), photos, plan: planOpen, back: () => showPage('book'),
+    load: (a, b) => call('getBoard', a, b), submit: (input) => call('submitRequest', input, me.token), verified: () => !!me.token, photos, plan: planOpen, back: () => showPage('book'),
     done: (sent, email) => {
       store.set(KEYS, { ...store.get(KEYS), [sent.no]: sent.key });
       setEmail(email);
@@ -197,4 +263,7 @@ document.addEventListener('click', (e) => {
   if (b.dataset.go) go(b.dataset.go);
   else open(b.dataset.open, $('main > section:not([hidden])').id);
 });
-if (known(store.get(PROFILE))) enter(); else ask();
+const pending = store.get(PENDING);
+if (pending && Date.now() - pending.at < 10 * 60000) askCode(pending);
+else if (known(store.get(PROFILE))) enter();
+else ask();

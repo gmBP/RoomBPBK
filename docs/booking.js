@@ -19,7 +19,7 @@ function otherField(name, label, list, value, cls, must = true, extraCls = cls) 
   return field(label, select(name, [['', 'เลือก' + label], ...list, OTHER], known ? value : OTHER, 'data-other' + (must ? ' required' : '')), cls, must)
     + `<label class="field ${extraCls}" ${known ? 'hidden' : ''}><span>ระบุ${label} <i aria-hidden="true">*</i></span><input name="${name}Other" maxlength="60" value="${known ? '' : esc(value)}" ${known ? 'disabled' : 'required'}></label>`;
 }
-const emailInput = (value) => input('email', value, 'type="email" autocomplete="email" placeholder="name@bp-school.ac.th" pattern="[^@\\s]+@bp-school\\.ac\\.th" title="อีเมลที่ลงท้ายด้วย @bp-school.ac.th" required');
+const emailInput = (value, more = '') => input('email', value, 'type="email" autocomplete="email" placeholder="name@bp-school.ac.th" pattern="[^@\\s]+@bp-school\\.ac\\.th" title="อีเมลที่ลงท้ายด้วย @bp-school.ac.th" required ' + more);
 const pickField = (name, label, value, cls) => otherField(name, label, LISTS[name], value, cls);
 document.addEventListener('change', (e) => {
   if (!e.target.matches || !e.target.matches('[data-other]')) return;
@@ -31,7 +31,7 @@ document.addEventListener('change', (e) => {
 function readPicks(f) { Object.keys(f).forEach((k) => { if (f[k] === OTHER) f[k] = (f[k + 'Other'] || '').trim(); }); return f; }
 
 /**
- * host = { load(from, to) → board, submit(input) → { no, mailed, key, sections }, proxy: จองแทนผู้อื่น, photos() → รูปห้อง, done(no, key), plan(opts) เปิดหน้าจัดผัง, back() กลับมาฟอร์ม }
+ * host = { load(from, to) → board, submit(input) → { no, mailed, key, sections }, proxy: จองแทนผู้อื่น, verified() → อีเมลยืนยันแล้ว แก้ในฟอร์มไม่ได้, photos() → รูปห้อง, done(no, key), plan(opts) เปิดหน้าจัดผัง, back() กลับมาฟอร์ม }
  * preset = { roomId, date, startTime, endTime, people }
  */
 function bookingForm(box, host, preset = {}) {
@@ -48,7 +48,7 @@ function bookingForm(box, host, preset = {}) {
     <fieldset class="card"><h2>1. ผู้ขอใช้ห้อง</h2><p class="mut">${host.proxy ? 'กรอกข้อมูลของผู้ที่จะใช้ห้อง ระบบจะส่งอีเมลแจ้งผู้นั้น' : 'ระบบจำข้อมูลนี้ไว้ในเครื่อง ครั้งต่อไปไม่ต้องกรอกใหม่'}</p><div class="fields">
       ${pickField('title', 'คำนำหน้า', profile.title, 'f3 m5')}${field('ชื่อ', input('firstName', profile.firstName, 'maxlength="40" autocomplete="given-name" required'), 'f4 m7', true)}${field('นามสกุล', input('lastName', profile.lastName, 'maxlength="40" autocomplete="family-name" required'), 'f5', true)}
       ${pickField('position', 'ตำแหน่ง', profile.position, 'f5')}${pickField('department', 'สังกัด', profile.department, 'f7')}
-      ${field('อีเมลโรงเรียน', emailInput(profile.email), 'f7', true)}${field('เบอร์ติดต่อ', input('phone', profile.phone, 'type="tel" maxlength="30" autocomplete="tel" required'), 'f5', true)}</div></fieldset>
+      ${field('อีเมลโรงเรียน', emailInput(profile.email, host.verified && host.verified() ? 'readonly' : ''), 'f7', true)}${field('เบอร์ติดต่อ', input('phone', profile.phone, 'type="tel" maxlength="30" autocomplete="tel" required'), 'f5', true)}</div></fieldset>
     <fieldset class="card"><h2>2. วัน เวลา และจำนวนคน</h2><div class="fields">${dateFields('date', date, ['วันที่ใช้ห้อง', 'เดือน', 'ปี พ.ศ.'], ['f4 m4', 'f4 m4', 'f4 m4'])}
       ${field('เวลาเริ่ม', select('startTime', timesWith(from), from), 'f4 m6', true)}${field('เวลาสิ้นสุด', select('endTime', timesWith(to), to), 'f4 m6', true)}
       ${field('จำนวนผู้เข้าร่วม (คน)', input('people', preset.people || '', 'type="number" min="1" max="5000" inputmode="numeric" required'), 'f4', true)}</div></fieldset>

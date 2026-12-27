@@ -110,7 +110,11 @@ function sectionsFor_(r, room) {
   return Object.keys(SECTION).filter((k) => need[k]);
 }
 
-function submitRequest_(input) { return createRequest_(input, null); }
+/** อีเมลของคำขอมาจากการยืนยัน ไม่ใช่จากที่หน้าเว็บส่งมา */
+function submitRequest_(input, token) {
+  const email = requireUser_(token);
+  return createRequest_(Object.assign({}, input, { email: email }), null);
+}
 
 /** me = เจ้าหน้าที่ที่จองแทน ถ้าผู้ขอส่งเองเป็น null */
 function createRequest_(input, me) {
@@ -150,7 +154,7 @@ function createRequest_(input, me) {
   }
   const mailed = mailRequester_(r, 'ได้รับคำขอใช้ห้อง', me ? 'เจ้าหน้าที่จองห้องให้ท่านแล้ว อยู่ระหว่างตรวจสอบ' : 'ได้รับคำขอใช้ห้องของท่านแล้ว');
   mailStaff_(r, 'คำขอใช้ห้องใหม่', 'มีคำขอใหม่รอเจ้าหน้าที่ตรวจ');
-  // รหัสของคำขอให้เฉพาะเครื่องที่ส่ง getMyRequests ต้องไม่ส่งรหัสนี้ เพราะใครก็พิมพ์อีเมลของผู้อื่นได้
+  // รหัสของคำขอให้เฉพาะเครื่องที่ส่ง และลิงก์ในอีเมล getMyRequests ไม่ส่งรหัสนี้
   return { no: r.no, mailed: mailed, key: docKey_(r), sections: Object.keys(r.sections).map((k) => SECTION[k]) };
 }
 
@@ -234,9 +238,9 @@ function forRequester_(r, named) {
   return o;
 }
 
-/** อีเมลที่พิมพ์ไม่ใช่การยืนยันตัวตน จึงส่งกลับเฉพาะข้อมูลที่จำเป็น ไม่มีเบอร์โทร และเปิดไฟล์แนบไม่ได้ */
-function getMyRequests_(email) {
-  const mine = checkEmail_(email);
+/** คำขอของครูที่ยืนยันอีเมลแล้ว ไม่มีเบอร์โทรและรหัสเอกสาร ช่องแรกคืออีเมลที่หน้าเว็บส่งมา ไม่นำมาใช้ */
+function getMyRequests_(email, token) {
+  const mine = requireUser_(token);
   const named = namePending_();
   return read_('requests').filter((r) => r.email.toLowerCase() === mine).reverse().map((r) => forRequester_(r, named));
 }

@@ -62,10 +62,12 @@ function signIn(email) {
 }
 backend.setup();
 const ownerToken = signIn(OWNER);
-seedSample(app, ownerToken);
+const verify = (email) => app.run('userVerifyCode', app.run('userRequestCode', email), google.state.mail.at(-1).body.match(/\d{8}/)[0]).token;
+const teacherTokens = {};
+seedSample(app, ownerToken, (email) => (teacherTokens[email] = verify(email)));
 const session = (token) => ({ 'roombooking-staff': JSON.stringify(token) });
 const DATA = {
-  teacher: { 'roombooking-email': JSON.stringify(SAMPLE_TEACHER), 'roombooking-profile': JSON.stringify({ email: SAMPLE_TEACHER, title: 'นางสาว', firstName: 'สมใจ', lastName: 'ตัวอย่าง', position: 'ครู', department: 'กลุ่มสาระฯ ภาษาไทย', phone: '080 000 0000' }) },
+  teacher: { 'roombooking-email': JSON.stringify(SAMPLE_TEACHER), 'roombooking-token': JSON.stringify(teacherTokens[SAMPLE_TEACHER]), 'roombooking-profile': JSON.stringify({ email: SAMPLE_TEACHER, title: 'นางสาว', firstName: 'สมใจ', lastName: 'ตัวอย่าง', position: 'ครู', department: 'กลุ่มสาระฯ ภาษาไทย', phone: '080 000 0000' }) },
   full: session(ownerToken), building: session(signIn(SAMPLE_STAFF[0][0])), av: session(signIn(SAMPLE_STAFF[1][0])), exec: session(signIn(SAMPLE_STAFF[2][0])),
 };
 const seen = google.state.mail.length;

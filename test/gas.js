@@ -44,6 +44,8 @@ function createApp({ now = '2026-12-24T03:00:00Z', reverse = false } = {}) {
     const challenge = app.run('staffRequestCode', email);
     return app.run('staffVerifyCode', challenge, app.code(), key).token;
   };
+  /** token ของครูที่ยืนยันอีเมลแล้ว ใช้ในชุดทดสอบเพื่อไม่ต้องขอรหัสทุกครั้ง */
+  app.user = (email) => { const expires = time() + 86400000; return [email, expires, context.sign_(['user', email, expires].join('|'))].join('|'); };
   context.setup();
   return app;
 }
