@@ -1,13 +1,16 @@
 // ระบบหลังบ้าน: หน้าเว็บอยู่บน GitHub Pages (โฟลเดอร์ docs/) และเรียกเข้ามาทาง doPost
 //
 // ลิงก์นี้เปิดสาธารณะ ใครก็เรียกได้ ทุกคำสั่งจึงต้องตรวจข้อมูลและสิทธิ์เอง
+// คำสั่ง submitRequest/getMyRequests ต้องมี token ของครูที่ยืนยันอีเมลแล้ว
 // คำสั่ง getDocument/getFile/sendScreen ต้องมีรหัสจากเครื่องที่ส่งคำขอหรือลิงก์ในอีเมล คำสั่ง staff* ต้องมี token ของเจ้าหน้าที่
 
 // เป็นฟังก์ชันเพราะ Apps Script โหลดไฟล์ทีละไฟล์ ค่าที่อ้างถึงไฟล์อื่นจึงต้องอ่านตอนใช้งาน
 function actions_() {
   return {
     // ทุกคน
-    getBoard: getBoard_, getPhotos: getPhotos_, submitRequest: submitRequest_, getMyRequests: getMyRequests_,
+    getBoard: getBoard_, getPhotos: getPhotos_, userRequestCode: userRequestCode_, userVerifyCode: userVerifyCode_,
+    // ครูที่ยืนยันอีเมลแล้ว
+    submitRequest: submitRequest_, getMyRequests: getMyRequests_,
     // ผู้ที่มีรหัสของคำขอ
     getDocument: getDocument_, getFile: getFile_, sendScreen: sendScreen_,
     // เจ้าหน้าที่

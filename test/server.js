@@ -13,7 +13,7 @@ const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=
 const keyOf = (email) => pbkdf2Sync('sample123', 'roombpbk|' + email, 600000, 32, 'sha256').toString('hex');
 function seed(app) {
   const token = app.signIn(OWNER, keyOf(OWNER));
-  seedSample(app, token);
+  seedSample(app, token, (email) => app.run('userVerifyCode', app.run('userRequestCode', email), app.code()).token);
   SAMPLE_STAFF.forEach(([email]) => app.run('staffSetPassword', token, email, keyOf(email)));
 }
 
