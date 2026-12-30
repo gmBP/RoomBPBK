@@ -32,74 +32,64 @@ function drawUser() {
   $('[data-me]').onclick = () => { me.email = me.token = ''; me.rows = null; homeBoard = null; [EMAIL, TOKEN, PROFILE, KEYS].forEach(store.drop); $('#book').innerHTML = $('#plan').innerHTML = ''; ask(); };
 }
 
+// ---------- เข้าใช้ครั้งแรก ขั้นตอนและข้อความเหมือนระบบขอใช้รถ ถ้าแก้ที่นี่ให้แก้ที่นั่นด้วย ----------
+
+function loginCard(html) {
+  show('#nav', '');
+  show('#who', '<a class="btn glass" href="staff.html">สำหรับเจ้าหน้าที่</a>');
+  showPage('enter');
+  show('#enter', `<form class="card login"><img src="logo.png" alt="">${html}</form>`);
+  return $('#enter form');
+}
 /** ยังไม่รู้ว่าใครใช้ ให้ถามอีเมลและชื่อก่อนแสดงหน้าอื่น แล้วยืนยันอีเมลด้วยรหัส */
 function ask(problem) {
   const p = store.get(PROFILE) || {};
-  show('#nav', '');
-  show('#who', '');
-  showPage('enter');
-  show('#enter', `<form class="card login"><img src="logo.png" alt=""><h1>ยินดีต้อนรับ</h1><p>กรอกอีเมลโรงเรียนและชื่อ แล้วยืนยันด้วยรหัสที่ส่งไปทางอีเมล ทำครั้งเดียว ระบบจะจำไว้ในเครื่องนี้</p><div data-p="error" role="alert">${problem ? note('warn', esc(problem)) : ''}</div>
-    ${field('อีเมลโรงเรียน', emailInput(p.email || me.email), '', true)}${pickField('title', 'คำนำหน้า', p.title, '')}${field('ชื่อ', input('firstName', p.firstName, 'maxlength="40" autocomplete="given-name" required'), '', true)}${field('นามสกุล', input('lastName', p.lastName, 'maxlength="40" autocomplete="family-name" required'), '', true)}
-    <button class="btn main big">เข้าใช้งาน</button><p class="mut">ถ้าใช้เครื่องร่วมกับผู้อื่น ให้กด "เปลี่ยนผู้ใช้" ที่เมนูมุมขวาบนเมื่อใช้เสร็จ</p></form>`);
-  $('#enter form').onsubmit = (e) => {
+  loginCard(`<h1>ยินดีต้อนรับ</h1><p>กรอกอีเมลโรงเรียนและชื่อเพื่อเข้าใช้งาน ครั้งแรกระบบจะส่งรหัสไปยืนยันที่อีเมล ครั้งต่อไปเข้าได้เลยในเครื่องนี้</p>${problem ? note('warn', esc(problem)) : ''}
+    ${field('อีเมลโรงเรียน', emailInput(p.email || me.email))}${pickField('title', 'คำนำหน้า', p.title, '')}<div class="names">${field('ชื่อ', input('firstName', p.firstName, 'maxlength="40" autocomplete="given-name" required'))}${field('นามสกุล', input('lastName', p.lastName, 'maxlength="40" autocomplete="family-name" required'))}</div>
+    <button class="btn main big">รับรหัสทางอีเมล</button><p class="mut">ถ้าใช้เครื่องร่วมกับผู้อื่น ให้กด "เปลี่ยนผู้ใช้" เมื่อใช้เสร็จ</p>`).onsubmit = (e) => {
     e.preventDefault();
     const f = readPicks(Object.fromEntries(new FormData(e.target)));
     const email = f.email.trim().toLowerCase();
-    const next = { ...((p.email || '').toLowerCase() === email && p), email, title: f.title, firstName: f.firstName.trim(), lastName: f.lastName.trim() };
-    waiting(e.submitter, 'กำลังส่งรหัส', () => sendCode(next));
+    sendCode({ ...((p.email || '').toLowerCase() === email && p), email, title: f.title, firstName: f.firstName.trim(), lastName: f.lastName.trim() });
   };
 }
-/** กันกดซ้ำระหว่างรอ และแสดงข้อผิดพลาดในการ์ดเดียวกัน */
-async function waiting(button, text, work) {
-  const label = button.textContent;
-  button.disabled = true;
-  button.textContent = text;
-  show('#enter [data-p=error]', '');
-  try { await work(); } catch (e) { show('#enter [data-p=error]', note('no', esc(e.message))); }
-  button.disabled = false;
-  button.textContent = label;
+/** ป๊อปอัปของขั้นตอนนี้ปิดเองเมื่อสำเร็จ และกดซ้ำได้เสมอ จึงไม่ต้องเตือนว่าอาจบันทึกไปแล้ว */
+let closing;
+async function quickSaving(step, failTitle, work) {
+  clearTimeout(closing);
+  const ok = await saving([step], failTitle, () => work().catch((e) => { throw new Error(e.message); }));
+  if (ok) closing = setTimeout(() => popup.close(), 2500);
 }
-async function sendCode(next) {
-  let challenge;
-  try { challenge = await call('userRequestCode', next.email); } catch (e) {
-    // หน้าเว็บอัปเดตก่อน Apps Script ระบบหลังบ้านรุ่นเดิมยังไม่รู้จักการยืนยัน ให้เข้าแบบเดิมไปก่อน เมื่ออัปเดตแล้วจะถามยืนยันเอง
-    if (e.message !== 'ไม่รู้จักคำสั่งนี้') throw e;
-    verified(next, '');
-    return;
-  }
-  const pending = { challenge, next, at: Date.now() };
+const sendCode = (next) => quickSaving('กำลังส่งรหัสไปที่อีเมล', 'ส่งรหัสไม่สำเร็จ', async () => {
+  const pending = { challenge: await call('userRequestCode', next.email), next, at: Date.now() };
   store.set(PENDING, pending);
   askCode(pending);
-}
+  return { title: 'สำเร็จ', text: 'ส่งรหัสไปที่ ' + next.email + ' แล้ว', go: () => $('#enter [name=code]').focus() };
+});
 /** กรอกรหัสจากอีเมล */
 function askCode({ challenge, next }) {
-  show('#nav', '');
-  show('#who', '');
-  showPage('enter');
-  show('#enter', `<form class="card login"><img src="logo.png" alt=""><h1>ยืนยันอีเมล</h1><p>ส่งรหัส 8 หลักไปที่ <b>${esc(next.email)}</b> แล้ว ใช้ได้ 10 นาที ถ้าไม่พบใน 1-2 นาที ให้ดูในจดหมายขยะ</p><div data-p="error" role="alert"></div>
-    <a class="btn wide" href="https://mail.google.com/mail/?authuser=${encodeURIComponent(next.email)}" target="_blank" rel="noopener">เปิดอีเมล</a>
-    ${field('รหัส 8 หลักจากอีเมล', input('code', '', 'inputmode="numeric" autocomplete="one-time-code" pattern="\\s*[0-9]{8}\\s*" title="ตัวเลข 8 หลัก" required'), '', true)}
-    <button class="btn main big">ยืนยันและเข้าใช้งาน</button><div class="row"><button type="button" class="btn ghost grow" data-again>ส่งรหัสใหม่</button><button type="button" class="btn ghost grow" data-back>แก้อีเมล</button></div></form>`);
-  const form = $('#enter form');
+  const form = loginCard(`<h1>กรอกรหัสจากอีเมล</h1><p>ส่งรหัส 8 หลักไปที่ <b>${esc(next.email)}</b> แล้ว ใช้ได้ 10 นาที ถ้าไม่พบใน 1-2 นาที ให้ดูในจดหมายขยะ</p>
+    <div class="row"><a class="btn" href="https://mail.google.com/mail/?authuser=${encodeURIComponent(next.email)}" target="_blank" rel="noopener">เปิดอีเมล</a></div>
+    ${field('รหัส 8 หลัก', input('code', '', 'inputmode="numeric" autocomplete="one-time-code" pattern="\\s*[0-9]{8}\\s*" title="ตัวเลข 8 หลัก" required'))}
+    <button class="btn main big">ยืนยันและเข้าใช้งาน</button><div class="row"><button type="button" class="btn" data-again>ส่งรหัสใหม่</button><button type="button" class="btn" data-back>แก้อีเมล</button></div>`);
   form.onsubmit = (e) => {
     e.preventDefault();
-    waiting(e.submitter, 'กำลังตรวจรหัส', async () => {
+    quickSaving('กำลังตรวจรหัส', 'ยืนยันไม่สำเร็จ', async () => {
       const { token } = await call('userVerifyCode', challenge, form.elements.code.value.trim());
       verified(next, token);
+      return { title: 'สำเร็จ', text: 'ยืนยันอีเมลแล้ว ครั้งต่อไปเข้าใช้งานในเครื่องนี้ได้เลย' };
     });
   };
-  $('[data-again]', form).onclick = (e) => waiting(e.target, 'กำลังส่งรหัส', async () => { await sendCode(next); show('#enter [data-p=error]', note('ok', 'ส่งรหัสใหม่แล้ว รหัสเดิมไม่ต้องใช้')); });
+  $('[data-again]', form).onclick = () => sendCode(next);
   $('[data-back]', form).onclick = () => { store.drop(PENDING); store.set(PROFILE, next); ask(); };
-  form.elements.code.focus();
 }
-/** token ว่าง = ระบบหลังบ้านรุ่นเดิมที่ยังไม่ยืนยันอีเมล */
 function verified(next, token) {
   store.drop(PENDING);
   const old = $('#book [name=email]');
-  if (old && token && old.value.trim().toLowerCase() === next.email) old.readOnly = true; // กรอกฟอร์มค้างไว้ก่อนถูกถามยืนยัน
+  if (old && old.value.trim().toLowerCase() === next.email) old.readOnly = true; // กรอกฟอร์มค้างไว้ก่อนถูกถามยืนยัน
   else if (old) { $('#book').innerHTML = $('#plan').innerHTML = ''; back = ''; }
   me.token = token;
-  if (token) store.set(TOKEN, token);
+  store.set(TOKEN, token);
   store.set(PROFILE, next);
   setEmail(next.email);
   enter();
@@ -110,7 +100,7 @@ function signedOut() {
   back = $('#book').innerHTML && !$('#book').hidden ? 'book' : '';
   me.token = '';
   store.drop(TOKEN);
-  ask('กรุณายืนยันอีเมลก่อนใช้งานต่อ ข้อมูลเดิมของท่านยังอยู่ครบ');
+  ask('กรุณาตรวจข้อมูลแล้วกด "รับรหัสทางอีเมล" เพื่อยืนยันอีเมล ทำครั้งเดียวต่อเครื่อง ข้อมูลเดิมยังอยู่ครบ');
 }
 function enter() {
   drawNav(NAV, go);
