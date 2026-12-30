@@ -171,7 +171,8 @@ dl { margin: 0; display: grid; grid-template-columns: 116px minmax(0, 1fr); gap:
 /* ---------- ป๊อปอัป ---------- */
 dialog { border: 0; border-radius: 22px; padding: 28px 24px; width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; color: var(--ink); box-shadow: 0 20px 60px rgba(10, 47, 110, .4); } dialog::backdrop { background: rgba(10, 47, 110, .5); } dialog.wide { width: min(900px, calc(100vw - 32px)); }
 #saving { text-align: center; } #saving[open] { display: grid; gap: 12px; justify-items: center; } #saving > svg { width: 120px; height: 120px; } #saving circle, #saving path { fill: none; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; } #saving circle { stroke: #E3E9F4; } #saving .ring { stroke: var(--main); stroke-dasharray: 100; transform: rotate(-90deg); transform-origin: center; transition: stroke-dashoffset .12s linear; } #saving .tick, #saving .cross { stroke-dasharray: 100; stroke-dashoffset: 100; opacity: 0; } #saving.done .ring { stroke: var(--step); } #saving.done .tick { stroke: var(--step); } #saving.failed .ring, #saving.failed .cross { stroke: var(--no-line); } #saving.done .tick, #saving.failed .cross { opacity: 1; stroke-dashoffset: 0; transition: stroke-dashoffset .35s ease-out .1s; } #saving p { color: var(--soft); white-space: pre-line; }
-.login { max-width: 480px; margin: 20px auto; width: 100%; } .login img { width: 76px; justify-self: center; } .login h1 { text-align: center; font-size: 26px; }
+.login { max-width: 440px; margin: 20px auto; width: 100%; } .login img { height: 110px; justify-self: center; } .login h1 { font-size: 26px; } .names { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+#enter .field i, body:has(#enter:not([hidden])) footer { display: none; }
 .loading { padding: 60px 20px; text-align: center; color: var(--soft); }
 footer { text-align: center; padding: 0 20px 40px; font-size: 14px; }
 
